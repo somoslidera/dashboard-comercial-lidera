@@ -2460,6 +2460,7 @@ const CL_DESC = {
   supernova: 'vai alcançar a Super Meta (desafiadora)',
   fora: 'sem meta cadastrada ou sem receita lançada'
 };
+const CL_MES_CURTO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const CL_MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const clBrl = (v) => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const clPct = (v) => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
@@ -2619,11 +2620,13 @@ function renderCompras(j) {
 
   const card = (c) => {
     const p = c.compras, cor = CP_COR[p.status];
-    // 1ª semana do mês: a compra da semana já entrou e o mês tem poucos dias de venda → CMV lançado ainda distorcido
-    const inicioMes = j.mes === (j.hoje || '').slice(0, 7) && +(j.hoje || '').slice(8, 10) <= 7;
-    const cmv = p.cmvLancado == null ? '<span>CMV lançado no mês: —</span>'
-      : `<span>CMV lançado (mês) <b class="${p.cmvLancado > p.alvo ? 'neg' : 'pos'}">${clPct(p.cmvLancado)}</b>`
-        + `${inicioMes ? ' <span class="cl-selo" title="Primeira semana do mês: a compra da semana já entrou e ainda há poucos dias de venda">início do mês</span>' : ''}</span>`;
+    // CMV lançado do(s) mês(es) DA SEMANA analisada; semana que pega dois meses mostra os dois.
+    // 1ª semana do mês corrente: a compra da semana já entrou e o mês tem poucos dias de venda → CMV ainda distorcido
+    const inicioMes = (ym) => ym === (j.hoje || '').slice(0, 7) && +(j.hoje || '').slice(8, 10) <= 7;
+    const meses = p.cmvMeses || [{ mes: j.mes, pct: p.cmvLancado }];
+    const cmv = `<span>CMV lançado ${meses.map((x) => `${CL_MES_CURTO[+x.mes.slice(5, 7) - 1]} `
+      + (x.pct == null ? '—' : `<b class="${x.pct > p.alvo ? 'neg' : 'pos'}">${clPct(x.pct)}</b>`)
+      + (inicioMes(x.mes) ? ' <span class="cl-selo" title="Primeira semana do mês: a compra da semana já entrou e ainda há poucos dias de venda">início</span>' : '')).join(' · ')}</span>`;
     return `<div class="cl-comp" style="--cor:${cor}">
       <div class="top"><span class="nm" title="${clEsc(c.nome)}">${clEsc(c.nome)}</span><span class="uso" title="comprado ÷ meta de compra da semana">${clPct(p.usoPct)}</span></div>
       <div class="cbar"><i style="width:${Math.min(100, p.usoPct || 0).toFixed(1)}%"></i></div>

@@ -104,9 +104,11 @@ export function semanas(hoje) {
 }
 
 // CMV LANÇADO do mês = igual ao Flow (cmvLancPeriodo): lançamentos do grupo "CMV" ÷ receitas do mês.
+//   O mês é o DA SEMANA analisada (não o do seletor de mês). Semana que pega dois meses → um CMV para cada mês.
 // META DE COMPRA da semana = regra do comercial: vendido na semana anterior (ter–seg) × CMV alvo.
 //   Fica fixa a semana inteira (muda toda terça). Comprado = lançamentos "CMV" de terça até hoje.
-export function comprasDoCliente(org, { mesIni, mesFim, hoje }) {
+const fimDoMes = (ym) => { const [y, m] = ym.split('-').map(Number); return `${ym}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`; };
+export function comprasDoCliente(org, { hoje }) {
   const tipos = org.catTipos || {};
   const ls = org.lanc || [];
   const soma = (f) => ls.filter(f).reduce((s, l) => s + num(l.valor), 0);
@@ -114,10 +116,15 @@ export function comprasDoCliente(org, { mesIni, mesFim, hoje }) {
   const ehCMV = (l) => l.grupo === 'CMV';
   const ehRec = (l) => tipos[l.grupo] === 'receita';
 
-  const cmvMes = soma((l) => ehCMV(l) && entre(l, mesIni, mesFim));
-  const recMes = soma((l) => ehRec(l) && entre(l, mesIni, mesFim));
   const alvo = num(org.cmvAlvo) > 0 ? num(org.cmvAlvo) : 30;            // padrão do Flow: 30%
   const S = semanas(hoje);
+  const ateSem = hoje < S.fim ? hoje : S.fim;
+  const cmvMeses = [...new Set([S.ini.slice(0, 7), ateSem.slice(0, 7)])].map((ym) => {
+    const cmvRS = soma((l) => ehCMV(l) && entre(l, `${ym}-01`, fimDoMes(ym)));
+    const rec = soma((l) => ehRec(l) && entre(l, `${ym}-01`, fimDoMes(ym)));
+    return { mes: ym, pct: rec > 0 && cmvRS > 0 ? cmvRS / rec * 100 : null, cmvRS, receitas: rec };
+  });
+  const ultMes = cmvMeses[cmvMeses.length - 1];
   const vendasBase = soma((l) => ehRec(l) && entre(l, S.antIni, S.antFim));
   const meta = vendasBase * alvo / 100;
   const comprado = soma((l) => ehCMV(l) && entre(l, S.ini, hoje < S.fim ? hoje : S.fim));
@@ -125,7 +132,7 @@ export function comprasDoCliente(org, { mesIni, mesFim, hoje }) {
   const status = meta <= 0 ? (comprado > 0 ? 'semBase' : 'semDado')
     : comprado > meta ? 'estourou' : comprado >= meta * 0.85 ? 'limite' : 'dentro';
   return {
-    alvo, cmvLancado: recMes > 0 && cmvMes > 0 ? cmvMes / recMes * 100 : null, cmvMesRS: cmvMes,
+    alvo, cmvMeses, cmvLancado: ultMes.pct, cmvMesRS: ultMes.cmvRS,
     vendasBase, meta, comprado, saldo, usoPct: meta > 0 ? comprado / meta * 100 : null, status
   };
 }
@@ -160,7 +167,7 @@ export function analisarCliente(org, { mes, hoje, hojeCompras }) {
     diasMes, diasDecorridos: decorr, feriadosNoMes: [...fer].filter((d) => d >= ini && d <= fim && ds.includes(new Date(d + 'T12:00:00Z').getUTCDay())).sort(),
     metas, fechado,
     resultado: resultadoDoMes(org, ini, fim),
-    compras: comprasDoCliente(org, { mesIni: ini, mesFim: fim, hoje: hojeCompras || hoje })
+    compras: comprasDoCliente(org, { hoje: hojeCompras || hoje })
   };
   if (!temMeta) return { ...base, faixa: 'semMeta' };
   if (!receitas.length) return { ...base, faixa: 'semLancamento' };
@@ -249,7 +256,8 @@ export default async function handler(req, res) {
   try {
     // lançamentos: o mês escolhido + a semana das compras e a anterior a ela (base da meta), que podem cair em outro mês
     const S = semanas(hojeCompras);
-    const jIni = [`${mes}-01`, S.antIni].sort()[0], jFim = [fim, S.fim].sort()[1];
+    // (+ os meses inteiros da semana, para o CMV lançado de cada mês)
+    const jIni = [`${mes}-01`, S.antIni, S.ini.slice(0, 7) + '-01'].sort()[0], jFim = [fim, S.fim, fimDoMes(S.fim.slice(0, 7))].sort()[2];
     linhas = (await abrir().query(SQL, [mes.slice(0, 4), mes, jIni, jFim, `${mes}-01`, fim])).rows;
   } catch (e) {
     return res.status(200).json({ erro: 'flow_indisponivel', detalhe: String(e.message || e) });
