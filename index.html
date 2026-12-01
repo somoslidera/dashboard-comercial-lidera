@@ -2454,10 +2454,10 @@ const CL_ORDEM = ['critico', 'atencao', 'estrela', 'supernova'];
 const CL_ICONE = { critico: '🔴', atencao: '🟠', estrela: '🎯', supernova: '🏆', fora: '📋' };
 const CL_COR = { critico: 'var(--c-critico)', atencao: 'var(--c-atencao)', estrela: 'var(--c-estrela)', supernova: 'var(--c-supernova)', fora: 'var(--c-fora)' };
 const CL_DESC = {
-  critico: 'projeção abaixo da mínima (ou de 70% da realista)',
-  atencao: 'acima da mínima, abaixo da realista',
-  estrela: 'vai alcançar a Meta (realista)',
-  supernova: 'vai alcançar a Super Meta (desafiadora)',
+  critico: 'projeção abaixo da meta base (ou de 70% da meta de referência)',
+  atencao: 'acima da meta base, abaixo da meta de referência',
+  estrela: 'vai alcançar a meta de referência',
+  supernova: 'vai alcançar a super meta',
   fora: 'sem meta cadastrada ou sem receita lançada'
 };
 const CL_MES_CURTO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -2535,11 +2535,12 @@ async function carregarClientes() {
   renderClientes(j);
 }
 
-// meta de referência do cartão: mínima (ou 70% da realista) no crítico, desafiadora na supernova, realista no resto
+// meta usada no cartão: base (ou 70% da de referência) no crítico, super meta na supernova, de referência no resto
+// (no Flow: base = minimo, de referência = realista, super meta = desafiador)
 function clReferencia(c) {
-  if (c.faixa === 'critico') return c.semMinima ? { nome: '70% da realista', valor: c.metas.realista * 0.7 } : { nome: 'mínima', valor: c.metas.minimo };
-  if (c.faixa === 'supernova') return { nome: 'desafiadora', valor: c.metas.desafiador };
-  return { nome: 'realista', valor: c.metas.realista || c.metas.minimo };
+  if (c.faixa === 'critico') return c.semMinima ? { nome: '70% da meta de referência', valor: c.metas.realista * 0.7 } : { nome: 'meta base', valor: c.metas.minimo };
+  if (c.faixa === 'supernova') return { nome: 'super meta', valor: c.metas.desafiador };
+  return c.metas.realista ? { nome: 'meta de referência', valor: c.metas.realista } : { nome: 'meta base', valor: c.metas.minimo };
 }
 
 function clResultado(c) {
@@ -2553,7 +2554,7 @@ function clCartao(c, faixa) {
   const cor = CL_COR[faixa];
   const cons = c.consultor ? `<div class="cons">${clEsc(c.consultor)}</div>` : '';
   if (faixa === 'fora') {
-    const motivo = c.faixa === 'semMeta' ? 'cadastrar meta no Flow' : `sem receita lançada · meta realista ${clBrl(c.metas.realista)}`;
+    const motivo = c.faixa === 'semMeta' ? 'cadastrar meta no Flow' : `sem receita lançada · meta de referência ${clBrl(c.metas.realista)}`;
     const r = c.resultado || {};
     const res = r.temLancamento ? `<span class="${r.valor >= 0 ? 'pos' : 'neg'}" title="resultado do mês${r.pct != null ? ' · ' + clPct(r.pct) : ''}">${clBrl(r.valor)}</span>` : '<span>sem lançamento</span>';
     return `<div class="cl-mini" style="--cor:${cor}" title="${clEsc(motivo)}">
@@ -2566,14 +2567,14 @@ function clCartao(c, faixa) {
   const mk = (cls, v, nome) => (v > 0 ? `<div class="mk ${cls}" style="left:${w(v)}" title="${nome}: ${clBrl(v)}"></div>` : '');
   const selos = (c.atrasoDias >= 3 ? `<span class="cl-selo" title="Projeção calculada até o último lançamento de receita">receita lançada até ${clDDMM(c.ultimoLancamento)}</span>` : '')
     + (c.inicioDoMes ? '<span class="cl-selo" title="Poucos dias no mês: a projeção ainda oscila muito">início do mês</span>' : '');
-  const nomeProx = faixa === 'critico' ? (c.semMinima ? 'a 70% da realista' : 'a mínima') : faixa === 'atencao' ? 'a realista' : 'a desafiadora';
+  const nomeProx = faixa === 'critico' ? (c.semMinima ? 'a 70% da meta de referência' : 'à meta base') : faixa === 'atencao' ? 'à meta de referência' : 'à super meta';
   const acao = c.fechado ? `Fechou o mês com <b>${clBrl(c.faturado)}</b>`
     : c.faltaPorDia ? `Pra chegar ${nomeProx}: <b>${clBrl(c.faltaPorDia)}/dia</b> ${c.diasRestantes === 1 ? 'no 1 dia que resta' : `nos ${c.diasRestantes} dias que restam`}`
-    : faixa === 'supernova' ? '<b>Vai passar da Super Meta</b>' : '';
+    : faixa === 'supernova' ? '<b>Vai passar da super meta</b>' : '';
   return `<div class="cl-cli" style="--cor:${cor}">
-    <div class="top"><span class="nm" title="${clEsc(c.nome)}">${clEsc(c.nome)}</span><span class="pct" title="projeção ÷ meta ${ref.nome}">${clPct(ref.valor ? c.projecao / ref.valor * 100 : null)}</span></div>${cons}
-    <div class="cl-barra"><div class="proj" style="width:${w(c.projecao)}"></div><div class="fat" style="width:${w(c.faturado)}"></div>${mk('min', c.metas.minimo, 'Mínima')}${mk('rea', c.metas.realista, 'Realista')}${mk('des', c.metas.desafiador, 'Desafiadora')}</div>
-    <div class="linha"><span>Projeção <b>${clBrl(c.projecao)}</b></span><span>meta ${ref.nome} ${clBrl(ref.valor)}</span></div>
+    <div class="top"><span class="nm" title="${clEsc(c.nome)}">${clEsc(c.nome)}</span><span class="pct" title="projeção ÷ ${ref.nome}">${clPct(ref.valor ? c.projecao / ref.valor * 100 : null)}</span></div>${cons}
+    <div class="cl-barra"><div class="proj" style="width:${w(c.projecao)}"></div><div class="fat" style="width:${w(c.faturado)}"></div>${mk('min', c.metas.minimo, 'Meta base')}${mk('rea', c.metas.realista, 'Meta de referência')}${mk('des', c.metas.desafiador, 'Super meta')}</div>
+    <div class="linha"><span>Projeção <b>${clBrl(c.projecao)}</b></span><span>${ref.nome} ${clBrl(ref.valor)}</span></div>
     <div class="linha"><span>Faturado <b>${clBrl(c.faturado)}</b></span><span>${clBrl(c.ritmo)}/dia</span></div>
     ${clResultado(c)}
     ${acao ? `<div class="acao">${acao}</div>` : ''}

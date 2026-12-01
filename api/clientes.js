@@ -3,6 +3,7 @@
 // Mesma conta do Dashboard do Flow:
 //   faturamento = soma dos lançamentos de RECEITA do mês (categorias[grupo].tipo === 'receita')
 //   metas       = fin.metasFat[ano].meses['AAAA-MM'] = { minimo, realista, desafiador }
+//                 na tela: minimo = meta base · realista = meta de referência · desafiador = super meta
 //   dias úteis  = fin.diasTrabalho (0=dom … 6=sáb; padrão seg–sáb), MENOS os feriados em que o restaurante fecha
 //                 (fin.feriados, igual ao Flow desde 06/11/2026 — ver feriadosFechados)
 //   projeção    = faturamento ÷ dias de funcionamento decorridos × dias de funcionamento do mês
@@ -20,7 +21,7 @@ const DIAS_PADRAO = [1, 2, 3, 4, 5, 6];
 export const FAIXAS = {
   critico: { nome: 'Crítico', ordem: 0 },
   atencao: { nome: 'Atenção', ordem: 1 },
-  estrela: { nome: 'Meta', ordem: 2 },
+  estrela: { nome: 'Meta de Referência', ordem: 2 },
   supernova: { nome: 'Super Meta', ordem: 3 }
 };
 
