@@ -368,6 +368,10 @@
   .cl-comp{background:rgba(255,255,255,.025);border:1px solid var(--line);border-left:3px solid var(--cor);border-radius:11px;padding:clamp(7px,1vh,10px) clamp(9px,.9vw,12px);display:flex;flex-direction:column;gap:5px}
   .cl-comp .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
   .cl-comp .nm{font-weight:700;font-size:clamp(11px,1.45vh,15px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cl-comp .top .nmw{display:flex;align-items:baseline;gap:7px;min-width:0}
+  .cl-pdv{flex:none;font-size:clamp(7px,.95vh,10px);font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:100px;white-space:nowrap;position:relative;top:-1px}
+  .cl-pdv.ok{background:rgba(95,214,170,.12);color:#8ff0cf;border:1px solid rgba(95,214,170,.35)}
+  .cl-pdv.nao{background:rgba(255,255,255,.04);color:var(--text-3);border:1px solid var(--line)}
   .cl-comp .uso{font-family:'Fraunces',serif;font-weight:600;font-size:clamp(14px,1.9vh,20px);color:var(--cor);white-space:nowrap}
   .cl-comp .cbar{position:relative;height:7px;border-radius:7px;background:rgba(0,0,0,.35);overflow:hidden}
   .cl-comp .cbar i{position:absolute;inset:0 auto 0 0;border-radius:7px;background:var(--cor)}
@@ -2628,8 +2632,13 @@ function renderCompras(j) {
     const cmv = `<span>CMV lançado ${meses.map((x) => `${CL_MES_CURTO[+x.mes.slice(5, 7) - 1]} `
       + (x.pct == null ? '—' : `<b class="${x.pct > p.alvo ? 'neg' : 'pos'}">${clPct(x.pct)}</b>`)
       + (inicioMes(x.mes) ? ' <span class="cl-selo" title="Primeira semana do mês: a compra da semana já entrou e ainda há poucos dias de venda">início</span>' : '')).join(' · ')}</span>`;
+    // PDV integrado ao Flow (vendas entram sozinhas) ou não (receita lançada à mão / planilha)
+    const pv = c.pdv || {};
+    const pdv = pv.integrado
+      ? `<span class="cl-pdv ok" title="PDV integrado ao Flow: as vendas entram sozinhas">PDV ${clEsc(pv.nome)}</span>`
+      : `<span class="cl-pdv nao" title="${pv.nome ? `Usa ${clEsc(pv.nome)}, mas sem integração com o Flow` : 'Sem PDV integrado ao Flow'}: vendas lançadas à mão ou por planilha">sem PDV integrado</span>`;
     return `<div class="cl-comp" style="--cor:${cor}">
-      <div class="top"><span class="nm" title="${clEsc(c.nome)}">${clEsc(c.nome)}</span><span class="uso" title="comprado ÷ meta de compra da semana">${clPct(p.usoPct)}</span></div>
+      <div class="top"><span class="nmw"><span class="nm" title="${clEsc(c.nome)}">${clEsc(c.nome)}</span>${pdv}</span><span class="uso" title="comprado ÷ meta de compra da semana">${clPct(p.usoPct)}</span></div>
       <div class="cbar"><i style="width:${Math.min(100, p.usoPct || 0).toFixed(1)}%"></i></div>
       <div class="linha"><span>Comprou <b>${clBrl(p.comprado)}</b> de <b>${clBrl(p.meta)}</b></span>
         <span>${p.saldo >= 0 ? `${atual ? 'pode comprar' : 'ficou abaixo'} <b class="pos">${clBrl(p.saldo)}</b>` : `passou <b class="neg">${clBrl(-p.saldo)}</b>`}</span></div>

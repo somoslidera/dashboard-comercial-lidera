@@ -164,6 +164,7 @@ export function analisarCliente(org, { mes, hoje, hojeCompras }) {
 
   const base = {
     id: org.id, nome: org.nome || '—', consultor: org.consultor || null,
+    pdv: pdvDoCliente(org),
     faturado, projecao, ritmo, ultimoLancamento: ultimo || null, atrasoDias,
     diasMes, diasDecorridos: decorr, feriadosNoMes: [...fer].filter((d) => d >= ini && d <= fim && ds.includes(new Date(d + 'T12:00:00Z').getUTCDay())).sort(),
     metas, fechado,
@@ -192,12 +193,22 @@ export function analisarCliente(org, { mes, hoje, hojeCompras }) {
   };
 }
 
+// PDV: integrado = o Flow tem uma integração automática salva (fin.pdvTipo, gravado ao salvar a chave
+// de Takeat, Suitable, Cardápio Web, MPi ou InstaDelivery). fin.pdvNome sozinho é só o nome digitado, sem integração.
+const PDV_NOMES = { takeat: 'Takeat', suitable: 'Suitable', cardapioweb: 'Cardápio Web', mpi: 'MPi', instadelivery: 'InstaDelivery' };
+export function pdvDoCliente(org) {
+  const tipo = (org.pdvTipo || '').trim();
+  if (tipo) return { integrado: true, nome: PDV_NOMES[tipo] || org.pdvNome || tipo };
+  return { integrado: false, nome: (org.pdvNome || '').trim() || null };
+}
+
 // ── leitura do banco do Flow (só os campos necessários, já filtrados no SQL) ──
 const SQL = `
 select o.id, o.nome, p.nome as consultor,
   o.dados->'fin'->'metasFat'->$1::text->'meses'->$2::text as metas,
   o.dados->'fin'->'diasTrabalho' as dias_trab,
   o.dados->'fin'->'feriados' as feriados,
+  o.dados->'fin'->>'pdvTipo' as pdv_tipo, o.dados->'fin'->>'pdvNome' as pdv_nome,
   case when jsonb_typeof(o.dados->'categorias') = 'object'
     then (select jsonb_object_agg(k, v->'tipo') from jsonb_each(o.dados->'categorias') c(k, v)) end as cat_tipos,
   (select coalesce(jsonb_agg(jsonb_build_object('data', l->>'data', 'grupo', l->>'grupo', 'valor', l->'valor',
@@ -265,7 +276,7 @@ export default async function handler(req, res) {
   }
 
   const clientes = linhas.filter((r) => !oculto(r.nome, r.id)).map((r) => analisarCliente({
-    id: r.id, nome: r.nome, consultor: r.consultor, metas: r.metas, diasTrab: r.dias_trab, feriados: r.feriados, catTipos: r.cat_tipos, lanc: r.lanc,
+    id: r.id, nome: r.nome, consultor: r.consultor, pdvTipo: r.pdv_tipo, pdvNome: r.pdv_nome, metas: r.metas, diasTrab: r.dias_trab, feriados: r.feriados, catTipos: r.cat_tipos, lanc: r.lanc,
     contasAbertas: r.contas_abertas, meios: r.meios, receitaBruta: r.receita_bruta, cmvAlvo: r.cmv_alvo
   }, { mes, hoje, hojeCompras }));
 
