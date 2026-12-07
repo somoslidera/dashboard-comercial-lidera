@@ -164,7 +164,7 @@ export function analisarCliente(org, { mes, hoje, hojeCompras }) {
 
   const base = {
     id: org.id, nome: org.nome || '—', consultor: org.consultor || null,
-    pdv: pdvDoCliente(org),
+    pdv: pdvDoCliente(org, hoje),
     faturado, projecao, ritmo, ultimoLancamento: ultimo || null, atrasoDias,
     diasMes, diasDecorridos: decorr, feriadosNoMes: [...fer].filter((d) => d >= ini && d <= fim && ds.includes(new Date(d + 'T12:00:00Z').getUTCDay())).sort(),
     metas, fechado,
@@ -193,12 +193,22 @@ export function analisarCliente(org, { mes, hoje, hojeCompras }) {
   };
 }
 
-// PDV: integrado = o Flow tem uma integração automática salva (fin.pdvTipo, gravado ao salvar a chave
-// de Takeat, Suitable, Cardápio Web, MPi ou InstaDelivery). fin.pdvNome sozinho é só o nome digitado, sem integração.
+// PDV integrado ao Flow, por qualquer um destes sinais:
+//  1. fin.pdvTipo: integração automática salva no Flow (Takeat, Suitable, Cardápio Web, MPi, InstaDelivery);
+//  2. vendas que chegaram pelo PDV nos últimos 45 dias: pela API do Flow elas caem em dados.vendasPendentes
+//     ({data, pdv, itens}) e viram dados.vendasBaixa com origem 'pdv' (obs 'PDV <nome>') quando o Estoque abre.
+// fin.pdvNome sozinho é só o nome digitado, sem integração.
 const PDV_NOMES = { takeat: 'Takeat', suitable: 'Suitable', cardapioweb: 'Cardápio Web', mpi: 'MPi', instadelivery: 'InstaDelivery' };
-export function pdvDoCliente(org) {
+const PDV_JANELA_DIAS = 45;
+export function pdvDoCliente(org, hoje) {
   const tipo = (org.pdvTipo || '').trim();
-  if (tipo) return { integrado: true, nome: PDV_NOMES[tipo] || org.pdvNome || tipo };
+  if (tipo) return { integrado: true, nome: PDV_NOMES[tipo] || org.pdvNome || tipo, via: 'integracao' };
+  const corte = hoje ? isoDia(new Date(new Date(hoje + 'T12:00:00Z').getTime() - PDV_JANELA_DIAS * 86400000)) : '';
+  const recente = (d) => !!d && d >= corte;
+  if (recente(org.pdvBaixaUlt) || recente(org.pdvPendUlt)) {
+    const nomeBaixa = (org.pdvBaixaObs || '').replace(/^PDV\s*/i, '').trim();
+    return { integrado: true, nome: (org.pdvPendNome || '').trim() || nomeBaixa || (org.pdvNome || '').trim() || null, via: 'api' };
+  }
   return { integrado: false, nome: (org.pdvNome || '').trim() || null };
 }
 
@@ -209,6 +219,13 @@ select o.id, o.nome, p.nome as consultor,
   o.dados->'fin'->'diasTrabalho' as dias_trab,
   o.dados->'fin'->'feriados' as feriados,
   o.dados->'fin'->>'pdvTipo' as pdv_tipo, o.dados->'fin'->>'pdvNome' as pdv_nome,
+  (select max(b->>'data') from jsonb_array_elements(case when jsonb_typeof(o.dados->'vendasBaixa') = 'array' then o.dados->'vendasBaixa' else '[]'::jsonb end) b
+    where b->>'origem' = 'pdv') as pdv_baixa_ult,
+  (select b->>'obs' from jsonb_array_elements(case when jsonb_typeof(o.dados->'vendasBaixa') = 'array' then o.dados->'vendasBaixa' else '[]'::jsonb end) b
+    where b->>'origem' = 'pdv' order by b->>'data' desc nulls last limit 1) as pdv_baixa_obs,
+  (select max(v->>'data') from jsonb_array_elements(case when jsonb_typeof(o.dados->'vendasPendentes') = 'array' then o.dados->'vendasPendentes' else '[]'::jsonb end) v) as pdv_pend_ult,
+  (select v->>'pdv' from jsonb_array_elements(case when jsonb_typeof(o.dados->'vendasPendentes') = 'array' then o.dados->'vendasPendentes' else '[]'::jsonb end) v
+    where coalesce(v->>'pdv', '') <> '' order by v->>'data' desc nulls last limit 1) as pdv_pend_nome,
   case when jsonb_typeof(o.dados->'categorias') = 'object'
     then (select jsonb_object_agg(k, v->'tipo') from jsonb_each(o.dados->'categorias') c(k, v)) end as cat_tipos,
   (select coalesce(jsonb_agg(jsonb_build_object('data', l->>'data', 'grupo', l->>'grupo', 'valor', l->'valor',
@@ -276,7 +293,7 @@ export default async function handler(req, res) {
   }
 
   const clientes = linhas.filter((r) => !oculto(r.nome, r.id)).map((r) => analisarCliente({
-    id: r.id, nome: r.nome, consultor: r.consultor, pdvTipo: r.pdv_tipo, pdvNome: r.pdv_nome, metas: r.metas, diasTrab: r.dias_trab, feriados: r.feriados, catTipos: r.cat_tipos, lanc: r.lanc,
+    id: r.id, nome: r.nome, consultor: r.consultor, pdvTipo: r.pdv_tipo, pdvNome: r.pdv_nome, pdvBaixaUlt: r.pdv_baixa_ult, pdvBaixaObs: r.pdv_baixa_obs, pdvPendUlt: r.pdv_pend_ult, pdvPendNome: r.pdv_pend_nome, metas: r.metas, diasTrab: r.dias_trab, feriados: r.feriados, catTipos: r.cat_tipos, lanc: r.lanc,
     contasAbertas: r.contas_abertas, meios: r.meios, receitaBruta: r.receita_bruta, cmvAlvo: r.cmv_alvo
   }, { mes, hoje, hojeCompras }));
 
