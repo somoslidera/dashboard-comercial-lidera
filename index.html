@@ -150,6 +150,16 @@
   /* ── PONTO DO MAPA ── */
   @keyframes pulso{0%{r:8;opacity:.8}70%{r:19;opacity:0}100%{r:19;opacity:0}}
   .ponto-pulso{animation:pulso 2.8s ease-out infinite}
+  #chartMapa{position:relative}
+  #chartMapa .uf-on{cursor:pointer;transition:filter .15s}
+  #chartMapa .uf-on.sel{filter:brightness(1.45)}
+  .mapa-dica{position:absolute;z-index:5;pointer-events:none;min-width:150px;max-width:280px;padding:10px 14px;border-radius:10px;background:rgba(6,14,32,.94);border:1px solid rgba(201,169,97,.45);box-shadow:0 10px 30px rgba(0,0,0,.45);font-family:'Figtree',sans-serif;color:#F8F6F1}
+  .mapa-dica[hidden]{display:none}
+  .mapa-dica b{font-size:14px;letter-spacing:.12em;color:#EBD7A4}
+  .mapa-dica small{font-size:11px;color:#9DB0CE;margin-left:6px}
+  .mapa-dica ul{list-style:none;margin:6px 0 0;padding:0;font-size:13px;line-height:1.55;columns:auto 120px;column-gap:16px}
+  .mapa-dica li{break-inside:avoid}
+  .mapa-dica i{font-style:normal;color:#EBD7A4;font-weight:700}
 
   /* ── CONTROLES DO MAPA (tela cheia) ── */
   .btn-mapa{align-self:flex-end;margin:-2px 0 6px;display:inline-flex;align-items:center;gap:.45em;background:rgba(203,167,94,.1);border:1px solid rgba(203,167,94,.35);color:var(--gold-soft);font-family:'Figtree',sans-serif;font-size:clamp(10px,1.2vh,13px);font-weight:600;letter-spacing:.02em;padding:.45em 1em;border-radius:100px;cursor:pointer;transition:background .2s,border-color .2s}
@@ -1198,7 +1208,7 @@ function pontoNoEstado(px, py, d) {
 
 /* ─── Desenha o mapa do Brasil com os clientes ─── */
 function desenharMapa(containerId, clientes) {
-  let svg = `<svg viewBox="-360 -20 1480 800" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">`;
+  let svg = `<svg viewBox="-30 -25 845 810" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">`;
   svg += `<defs>
     <linearGradient id="gEstado" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#1E4E8C"/><stop offset="100%" stop-color="#0F2A50"/>
@@ -1231,71 +1241,49 @@ function desenharMapa(containerId, clientes) {
     totalClientes += g.qtd;
     const [x, y] = projetar(g.coords[0], g.coords[1]);
     const rotulo = (g.cidade + (g.uf ? ' · ' + g.uf.toUpperCase() : '') + (g.qtd > 1 ? ' ×' + g.qtd : '')).toUpperCase();
-    pts.push({ x, y, rotulo, halfW: rotulo.length * 4.6 + 6 });
+    pts.push({ x, y, rotulo, cidade: g.cidade, uf: String(g.uf || '').trim().toUpperCase(), qtd: g.qtd });
   });
 
   // Estados: azul só onde há cliente dentro; os demais ficam apagados (recuados)
+  // os nomes das cidades não ficam escritos no mapa: aparecem ao passar o mouse no estado
+  const dicas = [];
   MAPA_BRASIL.forEach(d => {
-    const ativo = pts.some(p => pontoNoEstado(p.x, p.y, d));
-    svg += `<path d="${d}" fill="url(#${ativo ? 'gEstado' : 'gEstadoOff'})" stroke="${ativo ? 'rgba(201,169,97,0.5)' : 'rgba(147,163,196,0.10)'}" stroke-width="${ativo ? 1.2 : 0.8}" stroke-linejoin="round"/>`;
+    const dentro = pts.filter(p => pontoNoEstado(p.x, p.y, d));
+    const ativo = dentro.length > 0;
+    if (ativo) dicas.push(dentro);
+    svg += `<path d="${d}"${ativo ? ` class="uf-on" data-k="${dicas.length - 1}"` : ''} fill="url(#${ativo ? 'gEstado' : 'gEstadoOff'})" stroke="${ativo ? 'rgba(201,169,97,0.5)' : 'rgba(147,163,196,0.10)'}" stroke-width="${ativo ? 1.2 : 0.8}" stroke-linejoin="round"/>`;
   });
 
   // Desenha os pontos (nas posições geográficas reais)
   pts.forEach(p => {
-    svg += `<circle class="ponto-pulso" cx="${p.x}" cy="${p.y}" r="8" fill="none" stroke="#EBD7A4" stroke-width="1.5"/>`;
+    svg += `<g pointer-events="none"><circle class="ponto-pulso" cx="${p.x}" cy="${p.y}" r="8" fill="none" stroke="#EBD7A4" stroke-width="1.5"/>`;
     svg += `<circle cx="${p.x}" cy="${p.y}" r="10" fill="none" stroke="rgba(235,215,164,0.45)" stroke-width="1"/>`;
-    svg += `<circle cx="${p.x}" cy="${p.y}" r="5.5" fill="#EBD7A4" stroke="#050D22" stroke-width="2"/>`;
+    svg += `<circle cx="${p.x}" cy="${p.y}" r="5.5" fill="#EBD7A4" stroke="#050D22" stroke-width="2"/></g>`;
   });
 
-  // Rótulos em "chamadas laterais": jogados para as colunas vazias dos lados,
-  // ligados ao ponto por uma linha-guia. Evita empilhamento sobre outros estados.
-  const LX_ESQ = -50, LX_DIR = 810; // coluna de texto de cada lado (dentro das laterais)
-  const lineH = 30, topo = 6, base = 792;
-
-  // Divide leste/oeste pelo ponto médio da faixa de longitude dos clientes...
-  const xs = pts.map(p => p.x);
-  const DIVISOR = (Math.min(...xs) + Math.max(...xs)) / 2;
-  const esquerda = pts.filter(p => p.x <= DIVISOR);
-  const direita  = pts.filter(p => p.x >  DIVISOR);
-  // ...e reequilibra: move o ponto mais ao sul do lado mais cheio para o lado vazio,
-  // até ficarem parelhos (assim o aglomerado do Sul não fica todo espremido de um lado só).
-  const moverMaisAoSul = (de, para) => { de.sort((a, b) => a.y - b.y); para.push(de.pop()); };
-  let guarda = 0;
-  while (esquerda.length - direita.length >= 2 && guarda++ < 30) moverMaisAoSul(esquerda, direita);
-  while (direita.length - esquerda.length >= 2 && guarda++ < 30) moverMaisAoSul(direita, esquerda);
-  esquerda.sort((a, b) => a.y - b.y);
-  direita.sort((a, b) => a.y - b.y);
-
-  const distribuir = (lista) => {
-    // 1ª passada: cada rótulo perto do y do seu ponto, sem colar no anterior
-    let anterior = -Infinity;
-    lista.forEach(p => { p.ly = Math.max(p.y, anterior + lineH); anterior = p.ly; });
-    // se passou da base, empurra o bloco todo para cima
-    const excedente = anterior - base;
-    if (excedente > 0) lista.forEach(p => { p.ly -= excedente; });
-    if (lista.length && lista[0].ly < topo) {
-      const falta = topo - lista[0].ly;
-      lista.forEach(p => { p.ly += falta; });
-    }
-  };
-  distribuir(esquerda);
-  distribuir(direita);
-
-  const desenharLado = (lista, lado) => {
-    const lx = lado === 'esq' ? LX_ESQ : LX_DIR;
-    const anchor = lado === 'esq' ? 'end' : 'start';
-    const xLinha = lado === 'esq' ? lx + 6 : lx - 6;
-    lista.forEach(p => {
-      svg += `<line x1="${p.x}" y1="${p.y}" x2="${xLinha}" y2="${p.ly}" stroke="rgba(235,215,164,0.30)" stroke-width="1"/>`;
-      svg += `<circle cx="${p.x}" cy="${p.y}" r="2.4" fill="#EBD7A4"/>`;
-      svg += `<text x="${lx}" y="${p.ly + 5}" text-anchor="${anchor}" fill="#F8F6F1" font-size="15" font-weight="700" letter-spacing="1.2" font-family="Figtree, sans-serif" paint-order="stroke" stroke="#050D22" stroke-width="4" stroke-linejoin="round">${p.rotulo}</text>`;
-    });
-  };
-  desenharLado(esquerda, 'esq');
-  desenharLado(direita, 'dir');
-
   svg += `</svg>`;
-  document.getElementById(containerId).innerHTML = svg;
+  const box = document.getElementById(containerId);
+  box.innerHTML = svg + '<div class="mapa-dica" hidden></div>';
+  const dica = box.querySelector('.mapa-dica');
+  const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  box.onmousemove = (ev) => {
+    const alvo = ev.target.closest && ev.target.closest('.uf-on');
+    box.querySelectorAll('.uf-on.sel').forEach((el) => { if (el !== alvo) el.classList.remove('sel'); });
+    if (!alvo) { dica.hidden = true; return; }
+    alvo.classList.add('sel');
+    const lista = dicas[+alvo.dataset.k].slice().sort((a, b) => b.qtd - a.qtd || String(a.cidade).localeCompare(String(b.cidade)));
+    const ufsDaqui = [...new Set(lista.map((p) => p.uf).filter(Boolean))].join(' / ');
+    const n = lista.reduce((t, p) => t + p.qtd, 0);
+    const html = `<b>${esc(ufsDaqui)}</b> <small>${n} cliente${n === 1 ? '' : 's'}</small><ul>${lista.map((p) => `<li>${esc(p.cidade)}${p.qtd > 1 ? ` <i>×${p.qtd}</i>` : ''}</li>`).join('')}</ul>`;
+    if (dica.innerHTML !== html) dica.innerHTML = html;
+    dica.hidden = false;
+    const r = box.getBoundingClientRect();
+    let x = ev.clientX - r.left + 18, y = ev.clientY - r.top + 14;
+    if (x + dica.offsetWidth > r.width) x = ev.clientX - r.left - dica.offsetWidth - 18;
+    if (y + dica.offsetHeight > r.height) y = Math.max(0, r.height - dica.offsetHeight);
+    dica.style.left = x + 'px'; dica.style.top = y + 'px';
+  };
+  box.onmouseleave = () => { dica.hidden = true; box.querySelectorAll('.uf-on.sel').forEach((el) => el.classList.remove('sel')); };
 
   document.getElementById('resumoClientes').textContent =
     totalClientes > 0
@@ -1312,10 +1300,21 @@ const fmtCusto = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: '
 function custoBRL(v) { return fmtCusto.format(v || 0); }
 let investidoComercial = null; // investido do Facebook no período atual do comercial
 
-/* ─── Gráfico de barras — vendas por mês (só os meses com venda) ───
-   valoresB (opcional) = vendas do produto de GERENTE → 2 colunas por mês (consultoria dourada, gerente azul).
-   A coluna de gerente aparece a partir do 1º mês em que houve venda de gerente. */
+/* ─── Gráfico de barras — vendas por mês: sempre os ÚLTIMOS 6 MESES (até o mês atual, ou até o mês
+   escolhido quando ele é mais antigo), só os meses com dado ───
+   valoresB (opcional) = vendas do produto de GERENTE (coluna azul ao lado da consultoria dourada).
+   Em cada mês só aparece o produto que teve venda: mês sem venda de gerente mostra só a consultoria. */
+function janela6Meses(destaque) {
+  const atual = new Date().getMonth();
+  let fim = destaque != null && destaque > atual ? destaque : atual;
+  if (destaque != null && destaque < fim - 5) fim = destaque + 5;
+  return [Math.max(0, fim - 5), Math.min(11, fim)];
+}
 function desenharBarras(containerId, valores, destaque, valoresB) {
+  const [ini, fim] = janela6Meses(destaque);
+  const dentro = (arr) => (arr || []).map((v, i) => (i >= ini && i <= fim ? v : null));
+  valores = dentro(valores);
+  valoresB = Array.isArray(valoresB) ? dentro(valoresB) : null;
   const temB = Array.isArray(valoresB) && valoresB.some((v) => v);
   if (temB) return desenharBarrasDuplas(containerId, valores, destaque, valoresB);
   const el = document.getElementById(containerId);
@@ -1377,12 +1376,12 @@ function desenharBarrasDuplas(containerId, valores, destaque, valoresB) {
   const alturaMax = H - padT - padB;
   const baseY = H - padB;
 
-  const primeiroB = valoresB.findIndex((v) => v);
+  // só o produto que teve venda no mês; mês sem venda nenhuma mostra a consultoria zerada
   const meses = [];
   for (let i = 0; i < 12; i++) {
     const a = valores[i], b = valoresB[i];
-    const comB = primeiroB >= 0 && i >= primeiroB && i <= Math.max(new Date().getMonth(), primeiroB);
-    if (a != null || b || comB) meses.push({ i, a: a || 0, b: comB ? (b || 0) : null });
+    if (a == null && !b) continue;
+    meses.push({ i, a: a > 0 || !(b > 0) ? (a || 0) : null, b: b > 0 ? b : null });
   }
 
   let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`;
@@ -1434,6 +1433,8 @@ function desenharBarrasDuplas(containerId, valores, destaque, valoresB) {
     const ativo = destaque == null || destaque === m.i;
     if (m.b == null) {
       svg += barra(cx, m.a, 'gBar', ativo, ativo ? '#F8F6F1' : '#D8CBA8');
+    } else if (m.a == null) {
+      svg += barra(cx, m.b, 'gBarG', ativo, ativo ? '#EAF2FC' : '#9FB4D2');
     } else {
       const d = (barW + gap) / 2;
       svg += barra(cx - d, m.a, 'gBar', ativo, ativo ? '#F8F6F1' : '#D8CBA8');
