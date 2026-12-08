@@ -141,6 +141,8 @@
 
   /* ── CHARTS ── */
   .charts-row{flex:1;display:grid;grid-template-columns:1fr 1.3fr;gap:var(--gap);min-height:0}
+  .coluna-dir{display:flex;flex-direction:column;gap:var(--gap);min-height:0;min-width:0}
+  .coluna-dir .chart-card{flex:1;min-height:0}
   .chart-card{display:flex;flex-direction:column;padding:clamp(14px,2vh,22px) clamp(14px,1.4vw,22px)}
   .chart-card h2{font-family:'Fraunces',serif;font-size:clamp(14px,2vh,20px);font-weight:500;margin-bottom:clamp(8px,1.4vh,16px);display:flex;justify-content:space-between;align-items:baseline;gap:8px}
   .chart-card h2 small{font-family:'Figtree',sans-serif;font-size:clamp(9px,1.1vh,12px);font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--text-2);text-align:right}
@@ -536,22 +538,6 @@
     </div>
   </section>
 
-  <section class="card meta-strip">
-    <div class="meta-info">
-      <div class="label">Meta de Faturamento</div>
-      <div class="valor" id="metaValor">R$ 0 <small>/ R$ 0</small></div>
-    </div>
-    <div class="meta-track-block">
-      <div class="progress-head">
-        <span class="pct" id="metaPct">0%</span>
-        <span class="meta-status" id="metaStatus">★ Meta batida</span>
-      </div>
-      <div class="progress-track" id="progressTrack">
-        <div class="progress-fill" id="progressFill"></div>
-      </div>
-    </div>
-  </section>
-
   <section class="charts-row">
     <div class="card chart-card chart-mapa" id="mapaCard">
       <h2>Nossos Clientes pelo Brasil <small id="resumoClientes"></small></h2>
@@ -559,9 +545,27 @@
       <div class="chart-wrap" id="chartMapa"></div>
       <button class="btn-voltar" id="btnMapaVoltar" type="button">✕ Voltar ao painel</button>
     </div>
-    <div class="card chart-card">
-      <h2>Vendas por Mês <small id="resumoVendas"></small></h2>
-      <div class="chart-wrap" id="chartVendas"></div>
+    <!-- coluna da direita: meta de faturamento em cima, vendas por mês embaixo (o mapa ocupa a altura toda à esquerda) -->
+    <div class="coluna-dir">
+      <section class="card meta-strip">
+        <div class="meta-info">
+          <div class="label">Meta de Faturamento</div>
+          <div class="valor" id="metaValor">R$ 0 <small>/ R$ 0</small></div>
+        </div>
+        <div class="meta-track-block">
+          <div class="progress-head">
+            <span class="pct" id="metaPct">0%</span>
+            <span class="meta-status" id="metaStatus">★ Meta batida</span>
+          </div>
+          <div class="progress-track" id="progressTrack">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+        </div>
+      </section>
+      <div class="card chart-card">
+        <h2>Vendas por Mês <small id="resumoVendas"></small></h2>
+        <div class="chart-wrap" id="chartVendas"></div>
+      </div>
     </div>
   </section>
 
