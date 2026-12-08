@@ -153,12 +153,14 @@
   #chartMapa{position:relative}
   #chartMapa .uf-on{cursor:pointer;transition:filter .15s}
   #chartMapa .uf-on.sel{filter:brightness(1.45)}
-  .mapa-dica{position:absolute;z-index:5;pointer-events:none;min-width:150px;max-width:280px;padding:10px 14px;border-radius:10px;background:rgba(6,14,32,.94);border:1px solid rgba(201,169,97,.45);box-shadow:0 10px 30px rgba(0,0,0,.45);font-family:'Figtree',sans-serif;color:#F8F6F1}
+  .mapa-dica{position:absolute;z-index:5;pointer-events:none;min-width:170px;max-width:320px;padding:10px 14px;border-radius:10px;background:rgba(6,14,32,.94);border:1px solid rgba(201,169,97,.45);box-shadow:0 10px 30px rgba(0,0,0,.45);font-family:'Figtree',sans-serif;color:#F8F6F1}
   .mapa-dica[hidden]{display:none}
   .mapa-dica b{font-size:14px;letter-spacing:.12em;color:#EBD7A4}
   .mapa-dica small{font-size:11px;color:#9DB0CE;margin-left:6px}
-  .mapa-dica ul{list-style:none;margin:6px 0 0;padding:0;font-size:13px;line-height:1.55;columns:auto 120px;column-gap:16px}
-  .mapa-dica li{break-inside:avoid}
+  .mapa-dica ul{list-style:none;margin:8px 0 0;padding:0;font-size:13px;line-height:1.3;display:flex;flex-direction:column;gap:6px}
+  .mapa-dica li{font-weight:600}
+  .mapa-dica li span{display:block;font-size:11px;font-weight:500;color:#9DB0CE;letter-spacing:.02em}
+  .mapa-dica li.so-cid{font-weight:500;color:#C9D3E3}
   .mapa-dica i{font-style:normal;color:#EBD7A4;font-weight:700}
 
   /* ── CONTROLES DO MAPA (tela cheia) ── */
@@ -1228,8 +1230,9 @@ function desenharMapa(containerId, clientes) {
     const coords = coordenadasCliente(c);
     if (!coords) return;
     const chave = norm(c.cidade) + '|' + c.uf;
-    if (!grupos[chave]) grupos[chave] = { cidade: c.cidade, uf: c.uf, coords, qtd: 0 };
+    if (!grupos[chave]) grupos[chave] = { cidade: c.cidade, uf: c.uf, coords, qtd: 0, nomes: [] };
     grupos[chave].qtd++;
+    if (c.cliente && String(c.cliente).trim()) grupos[chave].nomes.push(String(c.cliente).trim());
   });
 
   const pts = [];
@@ -1241,7 +1244,7 @@ function desenharMapa(containerId, clientes) {
     totalClientes += g.qtd;
     const [x, y] = projetar(g.coords[0], g.coords[1]);
     const rotulo = (g.cidade + (g.uf ? ' · ' + g.uf.toUpperCase() : '') + (g.qtd > 1 ? ' ×' + g.qtd : '')).toUpperCase();
-    pts.push({ x, y, rotulo, cidade: g.cidade, uf: String(g.uf || '').trim().toUpperCase(), qtd: g.qtd });
+    pts.push({ x, y, rotulo, cidade: g.cidade, uf: String(g.uf || '').trim().toUpperCase(), qtd: g.qtd, nomes: g.nomes });
   });
 
   // Estados: azul só onde há cliente dentro; os demais ficam apagados (recuados)
@@ -1271,10 +1274,16 @@ function desenharMapa(containerId, clientes) {
     box.querySelectorAll('.uf-on.sel').forEach((el) => { if (el !== alvo) el.classList.remove('sel'); });
     if (!alvo) { dica.hidden = true; return; }
     alvo.classList.add('sel');
-    const lista = dicas[+alvo.dataset.k].slice().sort((a, b) => b.qtd - a.qtd || String(a.cidade).localeCompare(String(b.cidade)));
+    const lista = dicas[+alvo.dataset.k].slice().sort((a, b) => String(a.cidade).localeCompare(String(b.cidade)));
     const ufsDaqui = [...new Set(lista.map((p) => p.uf).filter(Boolean))].join(' / ');
     const n = lista.reduce((t, p) => t + p.qtd, 0);
-    const html = `<b>${esc(ufsDaqui)}</b> <small>${n} cliente${n === 1 ? '' : 's'}</small><ul>${lista.map((p) => `<li>${esc(p.cidade)}${p.qtd > 1 ? ` <i>×${p.qtd}</i>` : ''}</li>`).join('')}</ul>`;
+    const html = `<b>${esc(ufsDaqui)}</b> <small>${n} cliente${n === 1 ? '' : 's'}</small><ul>${lista.flatMap((p) => {
+      // um item por cliente: nome do cliente + cidade; sem nome na planilha, só a cidade
+      const nomes = (p.nomes || []).slice().sort((a, b) => a.localeCompare(b));
+      const semNome = p.qtd - nomes.length;
+      return nomes.map((n) => `<li>${esc(n)}<span>${esc(p.cidade)}</span></li>`)
+        .concat(semNome > 0 ? [`<li class="so-cid">${esc(p.cidade)}${semNome > 1 ? ` <i>×${semNome}</i>` : ''}</li>`] : []);
+    }).join('')}</ul>`;
     if (dica.innerHTML !== html) dica.innerHTML = html;
     dica.hidden = false;
     const r = box.getBoundingClientRect();
