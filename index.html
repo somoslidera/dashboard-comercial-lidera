@@ -1253,13 +1253,31 @@ function desenharMapa(containerId, clientes) {
 
   // Estados: azul só onde há cliente dentro; os demais ficam apagados (recuados)
   // os nomes das cidades não ficam escritos no mapa: aparecem ao passar o mouse no estado
+  // MAPA DE CALOR: a cor de cada estado vai do azul escuro (1 cliente) ao azul claro (estado com mais clientes)
   const dicas = [];
-  MAPA_BRASIL.forEach(d => {
-    const dentro = pts.filter(p => pontoNoEstado(p.x, p.y, d));
+  const porEstado = MAPA_BRASIL.map(d => pts.filter(p => pontoNoEstado(p.x, p.y, d)));
+  const qtdEstado = porEstado.map(l => l.reduce((t, p) => t + p.qtd, 0));
+  const maxEstado = Math.max(1, ...qtdEstado);
+  const COR_CALOR = [[22, 52, 96], [78, 155, 239]];   // 1 cliente → mais clientes
+  const corCalor = (n) => {
+    const t = maxEstado > 1 ? Math.sqrt((n - 1) / (maxEstado - 1)) : 1;   // raiz: 1 e 2 clientes já se distinguem
+    const c = COR_CALOR[0].map((v, i) => Math.round(v + (COR_CALOR[1][i] - v) * t));
+    return `rgb(${c.join(',')})`;
+  };
+  MAPA_BRASIL.forEach((d, k) => {
+    const dentro = porEstado[k];
     const ativo = dentro.length > 0;
     if (ativo) dicas.push(dentro);
-    svg += `<path d="${d}"${ativo ? ` class="uf-on" data-k="${dicas.length - 1}"` : ''} fill="url(#${ativo ? 'gEstado' : 'gEstadoOff'})" stroke="${ativo ? 'rgba(201,169,97,0.5)' : 'rgba(147,163,196,0.10)'}" stroke-width="${ativo ? 1.2 : 0.8}" stroke-linejoin="round"/>`;
+    svg += `<path d="${d}"${ativo ? ` class="uf-on" data-k="${dicas.length - 1}"` : ''} fill="${ativo ? corCalor(qtdEstado[k]) : 'url(#gEstadoOff)'}" stroke="${ativo ? 'rgba(201,169,97,0.5)' : 'rgba(147,163,196,0.10)'}" stroke-width="${ativo ? 1.2 : 0.8}" stroke-linejoin="round"/>`;
   });
+  // legenda do calor (canto inferior esquerdo)
+  if (maxEstado > 1) {
+    svg += `<defs><linearGradient id="gCalor" x1="0" x2="1" y1="0" y2="0"><stop offset="0%" stop-color="${corCalor(1)}"/><stop offset="100%" stop-color="${corCalor(maxEstado)}"/></linearGradient></defs>`;
+    svg += `<g font-family="Figtree, sans-serif" font-size="15" font-weight="700" fill="#9DB0CE" letter-spacing="1">`
+      + `<text x="-10" y="700">CLIENTES POR ESTADO</text>`
+      + `<rect x="-10" y="712" width="190" height="12" rx="6" fill="url(#gCalor)" stroke="rgba(201,169,97,0.4)"/>`
+      + `<text x="-10" y="746">1</text><text x="180" y="746" text-anchor="end">${maxEstado}</text></g>`;
+  }
 
   // Desenha os pontos (nas posições geográficas reais)
   pts.forEach(p => {
