@@ -76,5 +76,9 @@ Um link só, com um **dropdown** no cabeçalho que alterna entre **Comercial** e
 - Áudio (sino de venda) precisa de 1 gesto na TV (overlay "Ativar som").
 - Nunca colar segredos no chat.
 - Depois de mudar o JS, recarregar a aba (cache).
+- Ícones: nada de emoji (em navegador de TV muda de cara ou vira quadrado). Há uma biblioteca de ícones de traço no topo do `<body>` (`<symbol id="i-nome">`); no HTML usar `<svg class="ic"><use href="#i-nome"/></svg>` e no JS `IC('nome')`.
+- Toda resposta de `/api/*` com `s-maxage` leva também `Vary: Cookie`. Sem isso o cache da Vercel devolve a resposta guardada a quem não fez login (aconteceu com `/api/sdr` e `/api/clientes`). Ao criar rota nova com cache, repetir. Conferir com `curl -i` sem cookie: tem que dar 401.
+- Celebração de venda ("Venda fechada", `#vendaFx` + `dispararCelebracao(info)`): dura 6,6 s e cobre qualquer tela. Só usa `transform` e `opacity` (CSS e `element.animate`), sem canvas, blur ou sombra animada: o confete antigo em canvas travava na TV. Os números do painel só são trocados quando a cena termina. Para ver sem fechar venda: dois cliques no cartão "Vendas Fechadas" ou abrir com `?teste=venda`.
+- Tela do iFood: se o Toqan parar de enviar, aparece o aviso "sem atualização há N dias" ao lado do título (passa de 36 h). O histórico de envios fica em `/api/ifood` (`envios`).
 
 **Próximo passo / o que eu quero:** [ESCREVA AQUI].
