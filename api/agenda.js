@@ -263,6 +263,7 @@ export default async function handler(req, res) {
   conferencia.realizadasSemReuniao = Math.max(0, conferencia.realizadasNoLeadForge - conferencia.realizadas);
 
   res.setHeader('Cache-Control', 's-maxage=600, stale-while-revalidate=600');
+  res.setHeader('Vary', 'Cookie');   // o cache da Vercel é por sessão: sem o cookie de login, nada de resposta guardada
   return res.status(200).json({
     semanas,
     porDia,

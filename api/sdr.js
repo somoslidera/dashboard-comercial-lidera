@@ -102,6 +102,7 @@ export default async function handler(req, res) {
   const leads = agend != null ? sobe(agend, taxas.agendamento) : null;
 
   res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=300');
+  res.setHeader('Vary', 'Cookie');   // o cache da Vercel é por sessão: sem o cookie de login, nada de resposta guardada
   return res.status(200).json({
     hoje: hojeStr,
     rastreioDiarioInicio: RASTREIO_DIARIO_INICIO,

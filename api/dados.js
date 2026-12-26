@@ -217,6 +217,7 @@ async function periodoPorDia(res, since, until) {
     vendasGerente: vendasGer, valorGerente: valorGer
   };
   res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=120');
+  res.setHeader('Vary', 'Cookie');   // o cache da Vercel é por sessão: sem o cookie de login, nada de resposta guardada
   return res.status(200).json({ periodo, since, until, dias: dias.length });
 }
 
@@ -229,12 +230,14 @@ export default async function handler(req, res) {
   // funil por faixa de um mês específico
   if (q.faixasMes) {
     res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=300');
+    res.setHeader('Vary', 'Cookie');   // o cache da Vercel é por sessão: sem o cookie de login, nada de resposta guardada
     return res.status(200).json({ mes: q.faixasMes, porFaixa: await porFaixaDoMes(q.faixasMes) });
   }
 
   // funil por anúncio (ads_id) de um mês específico
   if (q.anunciosMes) {
     res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=300');
+    res.setHeader('Vary', 'Cookie');   // o cache da Vercel é por sessão: sem o cookie de login, nada de resposta guardada
     const faixa = /^f[1-6]$/.test(q.faixa || '') ? q.faixa : '';
     return res.status(200).json({ mes: q.anunciosMes, faixa: faixa || null, porAnuncio: await porAnuncioDoMes(q.anunciosMes, faixa) });
   }
@@ -309,5 +312,6 @@ export default async function handler(req, res) {
   }
 
   res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=120');
+  res.setHeader('Vary', 'Cookie');   // o cache da Vercel é por sessão: sem o cookie de login, nada de resposta guardada
   return res.status(200).json({ porMes, idxAuto, series: { vendas: seriesVendas, vendasGerente: seriesGerente, valorGerente: seriesGerenteValor }, rastreioDiarioInicio: RASTREIO_DIARIO_INICIO });
 }

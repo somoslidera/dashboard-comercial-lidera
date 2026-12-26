@@ -298,6 +298,7 @@ export default async function handler(req, res) {
   }, { mes, hoje, hojeCompras }));
 
   res.setHeader('Cache-Control', 's-maxage=600, stale-while-revalidate=600');
+  res.setHeader('Vary', 'Cookie');   // o cache da Vercel é por sessão: sem o cookie de login, nada de resposta guardada
   const S = semanas(hojeCompras);
   return res.status(200).json({ mes, hoje, semana: { ini: S.ini, fim: S.fim, baseIni: S.antIni, baseFim: S.antFim, atual: hojeCompras === hoje }, faixas: FAIXAS, clientes, atualizadoEm: new Date().toISOString() });
 }
