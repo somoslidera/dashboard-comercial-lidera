@@ -58,11 +58,11 @@ export default async function handler(req, res) {
   const subField = NIVEIS[level].sub;
   const idField = { campaign: 'campaign_id', adset: 'adset_id', ad: 'ad_id' }[level];
   const camposNome = subField ? `${nomeField},${subField}` : nomeField;
-  // campos=ids: só os ids e o gasto (o painel usa para ligar anúncio → conjunto → campanha).
+  // campos=ids: só ids, nomes e gasto (o painel usa para ligar anúncio → conjunto → campanha e dar nome a cada um).
   // Sem ações nem resultados a consulta por anúncio fica bem mais leve.
   const soIds = q.campos === 'ids';
   const fields = soIds
-    ? `${NIVEIS[level].ids},spend`
+    ? `${{ campaign: 'campaign_name', adset: 'adset_name,campaign_name', ad: 'ad_name,adset_name,campaign_name' }[level]},${NIVEIS[level].ids},spend`
     : `${camposNome},${NIVEIS[level].ids},spend,impressions,clicks,ctr,cpc,results,cost_per_result,actions`;
   const filtering = JSON.stringify([{ field: 'campaign.name', operator: 'CONTAIN', value: PREFIXO }]);
   const url = `https://graph.facebook.com/${API_VER}/act_${AD_ACCOUNT}/insights`
@@ -91,6 +91,8 @@ export default async function handler(req, res) {
       campanhaId: row.campaign_id || null,
       nome: (row[nomeField] || '').replace(PREFIXO, '').trim(),
       sub: subField ? (row[subField] || '').replace(PREFIXO, '').trim() : null,
+      conjuntoNome: row.adset_name || null,
+      campanhaNome: row.campaign_name ? row.campaign_name.replace(PREFIXO, '').trim() : null,
       investido, impressoes, cliques, leads,
       ctr: numCru(row.ctr),
       cpl: leads > 0 ? investido / leads : null

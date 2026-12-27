@@ -353,6 +353,9 @@
   #viewMarketing .mk-val,#viewMarketing .mk-sub,.mkt-funil,.mkt-rank{transition:opacity .2s}
   #viewMarketing.mkt-car .mk-val,#viewMarketing.mkt-car .mk-sub,#viewMarketing.mkt-car .mkt-funil,.mkt-rank.carregando{opacity:.3}
   .mkt-esp{color:var(--text-3);font-family:'Figtree',sans-serif;font-weight:600}
+  .mkt-sg{font-size:.78em;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);white-space:nowrap}
+  .mkt-resto{border-style:dashed}
+  .mkt-resto .nm{color:var(--text-2)}
   .mkt-nota{color:var(--text-2);font-size:clamp(10px,1.3vh,14px);line-height:1.45;padding:clamp(5px,.8vh,9px) clamp(8px,1vw,14px);border-left:2px solid var(--gold)}
   .mkt-aviso{color:var(--text-2);font-size:clamp(11px,1.4vh,15px);text-align:center;padding:clamp(18px,3vh,44px);line-height:1.6}
 
@@ -2680,38 +2683,63 @@ function porAnuncioDoPeriodo() {
   crmAdCache = { key, p };
   return p;
 }
-// mapa anúncio → { conjuntoId, campanhaId } (p/ somar os resultados do CRM em conjunto/campanha).
-// Pede ao servidor só os ids (campos=ids), que é mais leve; se não vier, cai na consulta completa.
-// dadosAd: resposta do nível "anúncio" já em mãos (evita pedir a mesma coisa duas vezes).
+// mapa anúncio → { conjuntoId, campanhaId, nomes } de TODOS os anúncios dos últimos 12 meses, não só os do período.
+// Motivo: a venda de dezembro pode vir de um lead de um anúncio que só gastou em novembro. Esse anúncio não está
+// na lista do Facebook de dezembro, e sem este mapa o resultado dele sumia do ranking.
+// Pede ao servidor só ids, nomes e gasto (campos=ids), que é leve; se não vier, cai na consulta completa do período.
 let mapaAdCache = { key: null, p: null };
-function mapaAnuncios(dadosAd) {
-  const qs = mktQuery();
-  if (mapaAdCache.key === qs && mapaAdCache.p) return mapaAdCache.p;
-  const montar = (j) => { const m = {}; ((j && j.campanhas) || []).forEach((c) => { if (c.id) m[c.id] = { conjuntoId: c.conjuntoId, campanhaId: c.campanhaId }; }); return m; };
-  const buscar = async (extra) => (await fetch('/api/facebook?level=ad' + extra + '&' + qs + '&t=' + Date.now(), { cache: 'no-store' })).json();
+function mapaAnuncios() {
+  const agora = new Date(Date.now() - 3 * 3600 * 1000);
+  const hoje = agora.toISOString().slice(0, 10);
+  const key = hoje + '|' + agora.getUTCHours();           // refaz de hora em hora (anúncio novo entra no mapa)
+  if (mapaAdCache.key === key && mapaAdCache.p) return mapaAdCache.p;
+  const desde = new Date(agora.getTime() - 365 * 86400000).toISOString().slice(0, 10);
+  const qsPeriodo = mktQuery();
+  const montar = (j) => {
+    const m = {};
+    ((j && j.campanhas) || []).forEach((c) => {
+      if (c.id) m[c.id] = { conjuntoId: c.conjuntoId, campanhaId: c.campanhaId, nome: c.nome || '', conjunto: c.conjuntoNome || c.sub || '', campanha: c.campanhaNome || '' };
+    });
+    return m;
+  };
+  const buscar = async (extra) => (await fetch('/api/facebook?level=ad&' + extra + '&t=' + Date.now(), { cache: 'no-store' })).json();
   const p = (async () => {
-    if (dadosAd && Array.isArray(dadosAd.campanhas) && !dadosAd.erro) return montar(dadosAd);
     try {
-      let j = await buscar('&campos=ids');
-      if (!j || j.erro || !Array.isArray(j.campanhas)) j = await buscar('');
+      let j = await buscar('campos=ids&since=' + desde + '&until=' + hoje);
+      if (!j || j.erro || !Array.isArray(j.campanhas)) j = await buscar(qsPeriodo);
       return montar(j);
     } catch (e) { return {}; }
   })();
-  mapaAdCache = { key: qs, p };
+  mapaAdCache = { key, p };
   p.then((m) => { if (!Object.keys(m).length && mapaAdCache.p === p) mapaAdCache = { key: null, p: null }; });   // vazio não fica guardado
   return p;
 }
-// agrega os resultados do CRM (por anúncio) no nível pedido → { idNoNivel: {...} }
+// agrega os resultados do CRM (por anúncio) no nível pedido → { idNoNivel: {...} }.
+// Anúncio que o mapa não conhece (outra conta de anúncios, ou campanha sem [PLL]) soma em '__outros'.
 function crmNoNivel(nivel, crm, mapa) {
   const acc = {};
   Object.keys(crm).forEach((ad) => {
-    const id = nivel === 'ad' ? ad : nivel === 'adset' ? (mapa[ad] || {}).conjuntoId : (mapa[ad] || {}).campanhaId;
+    const info = mapa[ad];
+    const id = !info ? '__outros' : nivel === 'ad' ? ad : nivel === 'adset' ? info.conjuntoId : info.campanhaId;
     if (!id) return;
     const a = acc[id] || (acc[id] = { leads: 0, sql: 0, reunioes: 0, vendas: 0, faturamento: 0 });
     const o = crm[ad];
     a.leads += o.leads || 0; a.sql += o.sql || 0; a.reunioes += o.reunioes || 0; a.vendas += o.vendas || 0; a.faturamento += o.faturamento || 0;
   });
   return acc;
+}
+// nome, "pai" e campanha de cada item do nível (para as linhas que o Facebook não mandou no período)
+function infoNoNivel(nivel, mapa) {
+  const inf = {};
+  Object.keys(mapa).forEach((ad) => {
+    const m = mapa[ad];
+    const id = nivel === 'ad' ? ad : nivel === 'adset' ? m.conjuntoId : m.campanhaId;
+    if (!id || inf[id]) return;
+    inf[id] = nivel === 'ad' ? { nome: m.nome, sub: m.conjunto, campanhaId: m.campanhaId }
+      : nivel === 'adset' ? { nome: m.conjunto, sub: m.campanha, campanhaId: m.campanhaId }
+      : { nome: m.campanha, sub: null, campanhaId: m.campanhaId };
+  });
+  return inf;
 }
 
 let rankSeq = 0;
@@ -2732,14 +2760,30 @@ async function renderRankingMkt(fbCampanha) {
   }
   let cs = (dados && dados.campanhas) || [];
   if (filtroCamp) cs = cs.filter((c) => c.campanhaId === filtroCamp);  // furar dentro da campanha
-  // crmNivel = null → os resultados do CRM ainda estão a caminho (mostra reticências)
-  const pintar = (crmNivel) => {
+  // cruz = null → os resultados do CRM ainda estão a caminho (mostra reticências)
+  const pintar = (cruz) => {
+    const crmNivel = cruz && cruz.crmNivel;
     const esp = '<span class="mkt-esp">…</span>';
     let linhas = cs.map((c) => ({ c, o: (crmNivel && crmNivel[c.id]) || null }));
+    // quem gerou lead, agendamento ou venda no período sem ter gasto nele (anúncio pausado, lead antigo que fechou agora)
+    if (crmNivel) {
+      const naLista = new Set(cs.map((c) => c.id));
+      Object.keys(crmNivel).forEach((id) => {
+        const o = crmNivel[id];
+        if (naLista.has(id) || !(o.leads || o.sql || o.vendas)) return;
+        if (id === '__outros') {
+          if (!filtroCamp) linhas.push({ o, c: { id, nome: 'Outros anúncios', sub: 'fora das campanhas [PLL]', investido: 0, leads: 0, semGasto: true, outros: true } });
+          return;
+        }
+        const inf = cruz.info[id] || {};
+        if (filtroCamp && inf.campanhaId !== filtroCamp) return;
+        linhas.push({ o, c: { id, nome: inf.nome || '—', sub: inf.sub || null, investido: 0, leads: 0, semGasto: true } });
+      });
+    }
     // O CRM só grava o anúncio de cada lead desde 22/07/2026. Em período anterior (ou quase todo anterior) ele não
     // tem o que cruzar: em vez de uma coluna de zeros, mostra os leads do Facebook e deixa claro o que não existe.
     const totFb = cs.reduce((t, c) => t + (c.leads || 0), 0);
-    const totCrm = linhas.reduce((t, l) => t + ((l.o && l.o.leads) || 0), 0);
+    const totCrm = linhas.reduce((t, l) => t + ((l.o && !l.c.semGasto && l.o.leads) || 0), 0);
     const semRastreio = !!crmNivel && totFb > 0 && totCrm < totFb * 0.2;
     // com rastreio, o melhor vem primeiro: quem vendeu, depois quem agendou, depois quem trouxe lead
     if (crmNivel && !semRastreio) {
@@ -2749,33 +2793,53 @@ async function renderRankingMkt(fbCampanha) {
     const nota = semRastreio
       ? '<div class="mkt-nota">Neste período o CRM ainda não gravava o anúncio de cada lead (começou em 22/07). Os leads abaixo são os do Facebook; agendamentos e vendas por anúncio não existem para essas datas.</div>'
       : '';
-    rk.innerHTML = cs.length
-      ? nota + linhas.slice(0, semRastreio ? 7 : 8).map(({ c, o }, i) => {
-          const cLeads = semRastreio ? (c.leads || 0) : ((o && o.leads) || 0), agend = (o && o.sql) || 0, vend = (o && o.vendas) || 0;
-          const custoV = (c.investido > 0 && vend > 0) ? mBRL0(c.investido / vend) : '—';
-          const semCrm = !o || !(o.leads || o.sql || o.vendas);
-          const crmVal = (v) => (!crmNivel ? esp : (semRastreio && semCrm ? '—' : mN(v)));
-          return `<div class="mkt-rrow"><div class="nome"><span class="pos">${i + 1}</span><span class="nm-txt"><span class="nm" title="${c.nome}">${c.nome || '—'}</span>${c.sub ? `<span class="nm-sub" title="${c.sub}">${c.sub}</span>` : ''}</span></div>`
-            + `<div class="c muted">${mBRL0(c.investido)}</div>`
-            + `<div class="c leads">${crmNivel ? mN(cLeads) : esp}</div>`
-            + `<div class="c">${crmVal(agend)}</div>`
-            + `<div class="c">${crmVal(vend)}</div>`
-            + `<div class="c muted">${crmNivel ? custoV : esp}</div></div>`;
-        }).join('')
+    const leadsDe = (c, o) => ((semRastreio && !c.semGasto) ? (c.leads || 0) : ((o && o.leads) || 0));
+    const linhaHTML = ({ c, o }, i) => {
+      const cLeads = leadsDe(c, o), agend = (o && o.sql) || 0, vend = (o && o.vendas) || 0;
+      const custoV = (c.investido > 0 && vend > 0) ? mBRL0(c.investido / vend) : '—';
+      const semCrm = !o || !(o.leads || o.sql || o.vendas);
+      const crmVal = (v) => (!crmNivel ? esp : (semRastreio && semCrm ? '—' : mN(v)));
+      return `<div class="mkt-rrow"><div class="nome"><span class="pos">${i + 1}</span><span class="nm-txt"><span class="nm" title="${c.nome}">${c.nome || '—'}</span>${c.sub ? `<span class="nm-sub" title="${c.sub}">${c.sub}</span>` : ''}</span></div>`
+        + `<div class="c muted">${c.outros ? '—' : c.semGasto ? '<span class="mkt-sg">sem gasto</span>' : mBRL0(c.investido)}</div>`
+        + `<div class="c leads">${crmNivel ? mN(cLeads) : esp}</div>`
+        + `<div class="c">${crmVal(agend)}</div>`
+        + `<div class="c">${crmVal(vend)}</div>`
+        + `<div class="c muted">${crmNivel ? custoV : esp}</div></div>`;
+    };
+    // Cabem 8 linhas (7 com o aviso). Passou disso, a última vira a soma do que ficou de fora,
+    // para a coluna Investido fechar com o indicador do topo (maio teve 17 campanhas e só 7 apareciam).
+    const cabem = semRastreio ? 7 : 8;
+    const naTela = linhas.length > cabem ? linhas.slice(0, cabem - 1) : linhas;
+    const resto = linhas.slice(naTela.length);
+    let restoHTML = '';
+    if (resto.length) {
+      const t = resto.reduce((a, { c, o }) => ({ inv: a.inv + (c.investido || 0), leads: a.leads + leadsDe(c, o), sql: a.sql + ((o && o.sql) || 0), vendas: a.vendas + ((o && o.vendas) || 0) }), { inv: 0, leads: 0, sql: 0, vendas: 0 });
+      const rotulo = { campaign: 'campanhas', adset: 'conjuntos', ad: 'anúncios' }[nivel] || 'itens';
+      const crmVal = (v) => (!crmNivel ? esp : (semRastreio && !v ? '—' : mN(v)));
+      restoHTML = `<div class="mkt-rrow mkt-resto"><div class="nome"><span class="pos">+</span><span class="nm-txt"><span class="nm">Mais ${resto.length} ${rotulo}</span><span class="nm-sub">soma do que não coube na lista</span></span></div>`
+        + `<div class="c muted">${mBRL0(t.inv)}</div>`
+        + `<div class="c leads">${crmNivel ? mN(t.leads) : esp}</div>`
+        + `<div class="c">${crmVal(t.sql)}</div>`
+        + `<div class="c">${crmVal(t.vendas)}</div>`
+        + `<div class="c muted">${crmNivel ? ((t.inv > 0 && t.vendas > 0) ? mBRL0(t.inv / t.vendas) : '—') : esp}</div></div>`;
+    }
+    rk.innerHTML = linhas.length
+      ? nota + naTela.map(linhaHTML).join('') + restoHTML
       : '<div class="mkt-aviso">Nenhum item com gasto no período.</div>';
     rk.classList.remove('carregando');
   };
   // cruza os resultados do CRM (reuniões/vendas) por anúncio, agregados no nível atual
-  const cruzamento = Promise.all([porAnuncioDoPeriodo(), mapaAnuncios(nivel === 'ad' ? dados : null)])
-    .then(([crm, mapa]) => crmNoNivel(nivel, crm, mapa)).catch(() => ({}));
+  const cruzamento = Promise.all([porAnuncioDoPeriodo(), mapaAnuncios()])
+    .then(([crm, mapa]) => ({ crmNivel: crmNoNivel(nivel, crm, mapa), info: infoNoNivel(nivel, mapa) }))
+    .catch(() => ({ crmNivel: {}, info: {} }));
   // o investimento aparece já; se o cruzamento ainda não chegou, as colunas do CRM entram em seguida
   const pronto = await Promise.race([cruzamento, new Promise((ok) => setTimeout(() => ok(null), 60))]);
   if (seq !== rankSeq) return;
   pintar(pronto);
   if (pronto) return;
-  const crmNivel = await cruzamento;
+  const cruz = await cruzamento;
   if (seq !== rankSeq) return;
-  pintar(crmNivel);
+  pintar(cruz);
 }
 
 /* ─── Caixa de período personalizado (compartilhada Comercial/Marketing) ─── */
