@@ -549,6 +549,222 @@
   .if-drow .n{text-align:right;color:var(--text-2);font-weight:600}
   .if-vazio{flex:1;display:grid;place-items:center;text-align:center;color:var(--text-2);font-size:clamp(13px,1.8vh,18px);line-height:1.6;padding:0 12%}
   .if-velho{color:var(--if-bad)}
+
+  /* ══ CELULAR ══════════════════════════════════════════════════════════════
+     Só vale em tela estreita (ou telefone deitado). A TV e o monitor não passam por aqui.
+     Regras: a página rola; tudo em uma coluna; tamanhos em px (na TV são em vh, que no telefone não serve);
+     tabelas viram cartões com o nome da coluna em cima de cada número (via ::before, sem mexer no HTML). */
+  @media (max-width:900px),(max-height:500px) and (max-width:960px){
+    :root{--gap:10px}
+    html,body{height:auto;min-height:100%;overflow-x:hidden;overflow-y:auto}
+    body{background:radial-gradient(130vw 560px at 50% -130px,#16294a 0%,var(--bg-1) 45%,var(--bg-0) 100%) no-repeat top center/100% 760px,var(--bg-0)}
+    .dashboard{height:auto;min-height:100vh;min-height:100dvh;padding:16px 14px 22px;gap:12px}
+    .card{overflow:visible}
+
+    /* cabeçalho: marca e título na primeira linha, filtros na segunda */
+    header{flex-wrap:wrap;align-items:flex-end;gap:12px}
+    .brand-block{flex:1 1 auto}
+    .overline{font-size:10px;letter-spacing:.24em}
+    .brand{font-size:24px}
+    .title{flex:1 1 100%;font-size:12px;line-height:1.35;margin-top:-6px}
+    .header-controls{flex:1 1 100%;flex-wrap:wrap;gap:8px}
+    .mes-filtro-wrap{flex:1 1 auto;min-width:118px}
+    .mes-filtro{width:100%;font-size:16px;padding:.62em 2.1em .62em .85em}
+    .if-loja-sel{max-width:none}
+    .mes-filtro-wrap:has(.if-loja-sel){flex:1 1 0}
+    .btn-olho{width:46px;height:46px}
+    .cl-foco{flex:1 1 0;justify-content:center;min-height:44px;font-size:13px;padding:.6em .8em}
+    .if-aviso{margin:5px 0 0;font-size:11px;white-space:normal}
+    footer{flex-direction:column;align-items:flex-start;gap:4px;font-size:10px;line-height:1.5;padding-top:12px}
+
+    /* ── Comercial ── */
+    .kpi-row,.mkt-kpis,.if-kpis{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+    .kpi{flex-wrap:wrap;align-items:flex-start;gap:10px;padding:14px}
+    .kpi-icon{width:36px;height:36px;border-radius:10px}
+    .kpi-text{flex:1 1 0;gap:4px}
+    .kpi .label{font-size:10px;letter-spacing:.1em}
+    .kpi .value{font-size:40px}
+    .kpi .value.money{font-size:24px}
+    .kpi .sub{font-size:11px;white-space:normal}
+    .kpi .custo{flex:1 1 100%;align-self:auto;align-items:flex-start;margin:0;padding:9px 0 0;border-left:0;border-top:1px solid var(--line);font-size:19px;gap:4px}
+    .kpi .custo .cl{font-size:9px}
+    .charts-row{display:flex;flex-direction:column;flex:none}
+    .coluna-dir{order:1;flex:none}
+    #mapaCard{order:2}
+    .meta-strip{flex-direction:column;align-items:stretch;gap:12px;padding:16px}
+    .meta-info .label{font-size:10px}
+    .meta-info .valor{font-size:30px;white-space:normal}
+    .progress-head .pct{font-size:22px}
+    .progress-head .meta-status{font-size:10px}
+    .progress-track{height:12px}
+    .chart-card{padding:16px 14px}
+    .coluna-dir .chart-card{flex:none}
+    .chart-card h2{flex-direction:column;align-items:flex-start;gap:4px;font-size:18px;margin-bottom:10px}
+    .chart-card h2 small{font-size:10px;text-align:left;line-height:1.5}
+    .chart-wrap{flex:none}
+    #chartVendas{height:240px}
+    #chartMapa{height:min(92vw,440px)}
+    .chart-mapa.full #chartMapa{flex:1;height:auto}
+    .btn-mapa{align-self:flex-start;margin:0 0 8px;font-size:12px}
+    .btn-voltar{font-size:13px}
+
+    /* ── Marketing (e os cartões de número do SDR e do iFood, que usam as mesmas classes) ── */
+    .mkt-kpi,.if-kpi{padding:14px;gap:6px}
+    .mkt-kpi .mk-top,.if-kpi .t{font-size:10px;letter-spacing:.08em;gap:8px}
+    .mkt-kpi .mk-ic{width:30px;height:30px;flex:none;font-size:15px}
+    .mkt-kpi .mk-val{font-size:32px}
+    .mkt-kpi .mk-sub,.sd-kpi-extra,.if-kpi .s,.if-var{font-size:11px}
+    .mkt-body,.sd-body,.if-corpo{display:flex;flex-direction:column;flex:none}
+    .sd-direita,.if-dir{display:flex;flex-direction:column}
+    .mkt-panel{padding:16px 14px}
+    .mkt-panel h2{flex-wrap:wrap;gap:8px;font-size:18px;margin-bottom:12px}
+    .mkt-panel h2 .tag,.cl-compras h2 .tag{font-size:10px}
+    .mkt-nivel{flex:0 1 auto;min-width:0;margin-left:auto !important;font-size:16px;padding:.45em .55em}
+    #mktCampanha{order:2;flex:1 1 100%}
+    .mkt-funil{flex:none;gap:4px}
+    .mkt-etapa{flex:none;height:58px;min-height:0;max-height:none}
+    .mkt-e2{--larg:96%}.mkt-e3{--larg:92%}.mkt-e4{--larg:88%}.mkt-e5{--larg:84%}.mkt-e6{--larg:80%}
+    .mkt-etapa .barra{padding:0 14px}
+    .mkt-etapa .lbl{font-size:14px}
+    .mkt-etapa .lbl small{font-size:9px}
+    .mkt-etapa .n{font-size:26px}
+    .mkt-custo{font-size:11px}
+    .mkt-conv{font-size:12px;padding:2px 0}
+    .mkt-aviso{font-size:14px;padding:22px 6%}
+    /* ranking: cada linha vira um cartão */
+    .mkt-rhead,.sd-thead,.if-thead{display:none}
+    .mkt-rank{flex:none;overflow:visible;gap:8px}
+    .mkt-rrow{grid-template-columns:1.25fr 1fr 1fr 1fr 1.25fr;gap:10px 6px;padding:12px}
+    .mkt-rrow .nome{grid-column:1/-1;font-size:15px}
+    .mkt-rrow .nome .nm{white-space:normal}
+    .mkt-rrow .nome .nm-sub{font-size:11px}
+    .mkt-rrow .pos{width:24px;height:24px;font-size:13px}
+    .mkt-rrow .c{display:flex;flex-direction:column;gap:2px;text-align:left;font-size:14px}
+    .mkt-rrow .c::before,.sd-row .c::before,.if-row > :nth-child(n+4)::before{font-family:'Figtree',sans-serif;font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}
+    .mkt-rrow .c:nth-child(2)::before{content:'Investido'}
+    .mkt-rrow .c:nth-child(3)::before{content:'Leads'}
+    .mkt-rrow .c:nth-child(4)::before{content:'Agend.'}
+    .mkt-rrow .c:nth-child(5)::before{content:'Vendas'}
+    .mkt-rrow .c:nth-child(6)::before{content:'R$/Venda'}
+
+    /* ── SDR ── */
+    .sd-tbody{flex:none;overflow:visible;gap:8px;margin-top:0}
+    .sd-row{flex:none;max-height:none;grid-template-columns:repeat(3,1fr);gap:11px 8px;padding:12px}
+    .sd-row .sem{grid-column:1/-1;display:flex;align-items:baseline;gap:8px;font-size:15px}
+    .sd-row .sem small{display:inline;font-size:10px}
+    .sd-row .c{display:flex;flex-direction:column;gap:2px;text-align:left;font-size:16px;white-space:normal}
+    .sd-row .meta-l{font-size:11px}
+    .sd-row .c:nth-child(2)::before{content:'Leads'}
+    .sd-row .c:nth-child(3)::before{content:'Desqualif.'}
+    .sd-row .c:nth-child(4)::before{content:'Agendamentos'}
+    .sd-row .c:nth-child(5)::before{content:'Tx. agend.'}
+    .sd-row .c:nth-child(6)::before{content:'Marcou p/'}
+    .sd-row .c:nth-child(7)::before{content:'Reuniões'}
+    .sd-row .c:nth-child(8)::before{content:'No-show'}
+    .sd-row .c:nth-child(9)::before{content:'Vendas'}
+    .sd-row .c:nth-child(10)::before{content:'Tx. vendas'}
+    .sd-legenda{font-size:11px;line-height:1.5}
+    .sd-plano .tit{font-size:10px}
+    .sd-plano .cad{font-size:14px}
+    .sd-plano .info{font-size:12px}
+    .sd-ritmo{flex:none;height:190px;gap:6px}
+    .sd-dia .n{font-size:15px}
+    .sd-dia .d{font-size:10px}
+    .sd-dia .l{font-size:9px}
+    .sd-heat{flex:none;grid-template-rows:auto repeat(3,46px);gap:4px}
+    .sd-heat .hd{font-size:10px}
+    .sd-heat .tl{font-size:11px}
+    .sd-heat .cel b{font-size:15px}
+    .sd-heat .cel small{font-size:9px}
+    .sd-vazio{font-size:13px;padding:20px 6%}
+
+    /* ── Clientes ── */
+    .cl-quadro,#viewClientes .cl-quadro{display:flex;flex-direction:column;flex:none}
+    .cl-col{padding:14px 12px}
+    .cl-col h2{font-size:18px}
+    .cl-col h2 .dsc{font-size:11px}
+    .cl-sub{font-size:10px}
+    .cl-lista{flex:none;overflow:visible;padding-right:0;gap:8px}
+    .cl-cli,.cl-comp{padding:11px 12px}
+    .cl-cli .nm,.cl-comp .nm{font-size:15px;white-space:normal;overflow:visible}
+    .cl-cli .pct,.cl-comp .uso{font-size:20px}
+    .cl-cli .cons{font-size:11px}
+    .cl-cli .linha,.cl-comp .linha,.cl-cli .acao{font-size:12px}
+    .cl-cli .res{font-size:13px}
+    .cl-selo,.cl-pdv{font-size:9px}
+    .cl-mini{font-size:12px;padding:8px 10px}
+    .cl-mini .nm{font-size:14px}
+    .cl-vazio{font-size:13px}
+    .cl-compras{flex:none;padding:14px 12px}
+    .cl-compras h2{font-size:18px}
+    .cl-compras h2 .cp-sem{font-size:16px}
+    .cl-compras h2 .exp{flex:1 1 100%;font-size:11px;line-height:1.5}
+    .cl-compras h2 .chips{margin-left:0;flex-wrap:wrap;font-size:12px}
+    .cl-cgrid{flex:none;overflow:visible;grid-template-columns:1fr;padding-right:0;gap:8px}
+    .cl-cfoot{font-size:11px}
+    .cl-aviso{font-size:14px;padding:22px 6%}
+
+    /* ── iFood ── */
+    .if-kpi:first-child{grid-column:1/-1}
+    .if-kpi .v{font-size:30px}
+    .if-lista{flex:none;overflow:visible}
+    /* loja: nome e faturamento na primeira linha, os quatro números embaixo; a tendência fica só na TV */
+    .if-row{flex:none;min-height:0;grid-template-columns:20px repeat(4,minmax(0,1fr));gap:9px 8px;align-items:start;padding:12px 2px;font-size:14px}
+    .if-row > :nth-child(1){grid-area:1/1}
+    .if-row > :nth-child(2){grid-area:1/2/auto/span 2}
+    .if-row > :nth-child(3){grid-area:1/4/auto/span 2}
+    .if-row > :nth-child(4){grid-area:2/2}
+    .if-row > :nth-child(5){grid-area:2/3}
+    .if-row > :nth-child(6){grid-area:2/4}
+    .if-row > :nth-child(7){grid-area:2/5}
+    .if-row > :nth-child(8){display:none}
+    .if-row .pos{text-align:left;padding-top:2px}
+    .if-row .nm b{white-space:normal}
+    .if-row .n,.if-row .cx,.if-row .nota{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;font-size:13px}
+    .if-row .nota small{margin-left:0}
+    .if-row > :nth-child(4)::before{content:'Pedidos'}
+    .if-row > :nth-child(5)::before{content:'Ticket'}
+    .if-row > :nth-child(6)::before{content:'Cancel.'}
+    .if-row > :nth-child(7)::before{content:'Nota'}
+    .if-dthead{font-size:10px}
+    .if-drow{flex:none;min-height:44px;font-size:13px}
+    .if-graf{flex:none;height:190px}
+    .if-graf .val,.if-graf .dia{font-size:9px}
+    .if-graf:has(.col:nth-child(11)) .val{display:none}
+    .if-motivos{flex:none;overflow:visible;gap:12px}
+    .if-mot .l{font-size:13px}
+    .if-mot .l span{white-space:normal}
+    .if-vazio{font-size:14px;padding:24px 6%}
+
+    /* ── caixas flutuantes ── */
+    .periodo-pop{top:112px;left:14px;right:14px;width:auto}
+    .pp-campos input{font-size:16px}
+    .som-card{margin:0 14px;padding:26px 22px}
+    .som-titulo{font-size:22px}
+    .som-txt{font-size:14px}
+    #btnAtivarSom{font-size:16px}
+    .mapa-dica{max-width:70vw}
+  }
+  /* tablet em pé e telefone deitado: sobra largura, então as listas de cartões vão em duas colunas */
+  @media (min-width:600px) and (max-width:900px),(max-height:500px) and (min-width:600px) and (max-width:960px){
+    .cl-lista,.sd-tbody,.mkt-rank{display:grid;grid-template-columns:1fr 1fr;align-content:start}
+    .cl-sub,.cl-vazio,.sd-vazio,.mkt-aviso{grid-column:1/-1}
+    .cl-cgrid{grid-template-columns:1fr 1fr}
+    .if-kpis{grid-template-columns:repeat(4,1fr)}
+  }
+  /* cena da venda no telefone em pé: título em duas linhas, larguras em vw (deitado, vale a cena da TV, que já é em vh) */
+  @media (max-width:900px) and (min-height:501px){
+    .vf-selo{width:150px;height:150px}
+    .vf-sobre{margin-top:24px;gap:10px;font-size:13px;letter-spacing:.28em}
+    .vf-sobre::before,.vf-sobre::after{width:26px}
+    .vf-titulo{margin-top:10px;font-size:min(20vw,96px);line-height:1;white-space:normal;text-align:center}
+    .vf-titulo .m{display:block}
+    .vf-linha{margin-top:14px;padding:0 20px;font-size:16px;line-height:1.6;white-space:normal;text-align:center}
+    .vf-linha .sep{display:block;width:0;height:0;margin:0}
+    .vf-meta{width:78vw;margin-top:26px}
+    .vf-meta-cab{font-size:11px;letter-spacing:.12em;margin-bottom:8px}
+    .vf-meta-trilho{height:7px}
+  }
 </style>
 </head>
 <body>
@@ -1492,7 +1708,16 @@ function caminhoBarra(x, y, w, h, r) {
   r = Math.max(0, Math.min(r, w / 2, h));
   return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
 }
+let barrasArgs = null, barrasLarg = window.innerWidth;
+window.addEventListener('resize', () => {
+  // só a largura conta: no telefone a altura muda a cada rolagem (a barra de endereço some e volta)
+  if (window.innerWidth === barrasLarg || !barrasArgs) return;
+  barrasLarg = window.innerWidth;
+  clearTimeout(window.__barrasT);
+  window.__barrasT = setTimeout(() => desenharBarras(...barrasArgs), 200);
+});
 function desenharBarras(containerId, valores, destaque, valoresB) {
+  barrasArgs = [containerId, valores, destaque, valoresB];
   const [ini, fim] = janela6Meses(destaque);
   const dentro = (arr) => (arr || []).map((v, i) => (i >= ini && i <= fim ? v : null));
   valores = dentro(valores);
