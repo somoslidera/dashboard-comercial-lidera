@@ -1720,14 +1720,18 @@ function caminhoBarra(x, y, w, h, r) {
   r = Math.max(0, Math.min(r, w / 2, h));
   return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
 }
-let barrasArgs = null, barrasLarg = window.innerWidth;
-window.addEventListener('resize', () => {
-  // só a largura conta: no telefone a altura muda a cada rolagem (a barra de endereço some e volta)
-  if (window.innerWidth === barrasLarg || !barrasArgs) return;
-  barrasLarg = window.innerWidth;
+// O gráfico é desenhado no tamanho real da caixa. Se a tela Comercial estiver escondida (outra tela aberta),
+// a caixa mede zero: guarda os números e desenha quando ela aparecer. Mudou o tamanho da caixa, desenha de novo.
+let barrasArgs = null, barrasTam = '';
+function redesenharBarras() {
+  if (!barrasArgs) return;
+  const el = document.getElementById(barrasArgs[0]);
+  if (!el || !el.clientWidth || el.clientWidth + 'x' + el.clientHeight === barrasTam) return;
   clearTimeout(window.__barrasT);
-  window.__barrasT = setTimeout(() => desenharBarras(...barrasArgs), 200);
-});
+  window.__barrasT = setTimeout(() => desenharBarras(...barrasArgs), 120);
+}
+if (window.ResizeObserver) new ResizeObserver(redesenharBarras).observe(document.getElementById('chartVendas'));
+else window.addEventListener('resize', redesenharBarras);
 // Vendas por mês: a consultoria é o gráfico (uma escala só, a dela). O Gerente é outro produto, de
 // outro tamanho de venda: se entrasse na mesma escala, um mês de 35 inscrições achataria as barras
 // da consultoria. Por isso ele aparece como etiqueta na linha de baixo, alinhada ao mês.
@@ -1740,6 +1744,8 @@ let barrasAssin = '';
 function desenharBarras(containerId, valores, destaque, valoresB, valoresFat) {
   barrasArgs = [containerId, valores, destaque, valoresB, valoresFat];
   const el = document.getElementById(containerId);
+  if (!el.clientWidth) return;
+  barrasTam = el.clientWidth + 'x' + el.clientHeight;
   const [ini, fim] = janela6Meses(destaque);
   const meses = [];
   for (let i = ini; i <= fim; i++) {
