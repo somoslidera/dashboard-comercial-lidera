@@ -58,7 +58,12 @@ export default async function handler(req, res) {
   const subField = NIVEIS[level].sub;
   const idField = { campaign: 'campaign_id', adset: 'adset_id', ad: 'ad_id' }[level];
   const camposNome = subField ? `${nomeField},${subField}` : nomeField;
-  const fields = `${camposNome},${NIVEIS[level].ids},spend,impressions,clicks,ctr,cpc,results,cost_per_result,actions`;
+  // campos=ids: só os ids e o gasto (o painel usa para ligar anúncio → conjunto → campanha).
+  // Sem ações nem resultados a consulta por anúncio fica bem mais leve.
+  const soIds = q.campos === 'ids';
+  const fields = soIds
+    ? `${NIVEIS[level].ids},spend`
+    : `${camposNome},${NIVEIS[level].ids},spend,impressions,clicks,ctr,cpc,results,cost_per_result,actions`;
   const filtering = JSON.stringify([{ field: 'campaign.name', operator: 'CONTAIN', value: PREFIXO }]);
   const url = `https://graph.facebook.com/${API_VER}/act_${AD_ACCOUNT}/insights`
     + `?level=${level}&${periodo}`

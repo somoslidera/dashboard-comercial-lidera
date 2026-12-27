@@ -350,6 +350,10 @@
   .mkt-rrow .c{text-align:right;font-variant-numeric:tabular-nums;font-size:clamp(11px,1.7vh,18px);font-weight:600}
   .mkt-rrow .c.leads{color:var(--gold-soft);font-family:'Fraunces',serif;font-weight:700}
   .mkt-rrow .c.muted{color:var(--text-2)}
+  #viewMarketing .mk-val,#viewMarketing .mk-sub,.mkt-funil,.mkt-rank{transition:opacity .2s}
+  #viewMarketing.mkt-car .mk-val,#viewMarketing.mkt-car .mk-sub,#viewMarketing.mkt-car .mkt-funil,.mkt-rank.carregando{opacity:.3}
+  .mkt-esp{color:var(--text-3);font-family:'Figtree',sans-serif;font-weight:600}
+  .mkt-nota{color:var(--text-2);font-size:clamp(10px,1.3vh,14px);line-height:1.45;padding:clamp(5px,.8vh,9px) clamp(8px,1vw,14px);border-left:2px solid var(--gold)}
   .mkt-aviso{color:var(--text-2);font-size:clamp(11px,1.4vh,15px);text-align:center;padding:clamp(18px,3vh,44px);line-height:1.6}
 
   /* ── CAIXA DE PERÍODO PERSONALIZADO ── */
@@ -643,6 +647,7 @@
     .mkt-custo{font-size:11px}
     .mkt-conv{font-size:12px;padding:2px 0}
     .mkt-aviso{font-size:14px;padding:22px 6%}
+    .mkt-nota{font-size:12.5px;padding:8px 12px}
     /* ranking: cada linha vira um cartão */
     .mkt-rhead,.sd-thead,.if-thead{display:none}
     .mkt-rank{flex:none;overflow:visible;gap:8px}
@@ -760,7 +765,7 @@
   /* tablet em pé e telefone deitado: sobra largura, então as listas de cartões vão em duas colunas */
   @media (min-width:600px) and (max-width:900px),(max-height:500px) and (min-width:600px) and (max-width:960px){
     .cl-lista,.sd-tbody,.mkt-rank{display:grid;grid-template-columns:1fr 1fr;align-content:start}
-    .cl-sub,.cl-vazio,.sd-vazio,.mkt-aviso{grid-column:1/-1}
+    .cl-sub,.cl-vazio,.sd-vazio,.mkt-aviso,.mkt-nota{grid-column:1/-1}
     .cl-cgrid{grid-template-columns:1fr 1fr}
     .if-kpis{grid-template-columns:repeat(4,1fr)}
   }
@@ -2470,7 +2475,7 @@ function popularFiltroMkt() {
 document.getElementById('mktFiltro').addEventListener('change', e => {
   if (e.target.value === 'custom') { abrirPeriodo('marketing'); return; }
   mktPeriodo = { mes: parseInt(e.target.value, 10) };
-  carregarMarketing();
+  carregarMarketing(true);
 });
 
 // intervalo de datas (para o Facebook) a partir do período do marketing
@@ -2572,17 +2577,31 @@ async function atualizarFunilMkt() {
     mS('mkCpl', mBRL(t.cpl)); mS('mkCplSub', 'custo por lead');
     mS('mkInvestSub', mN((fb.campanhas || []).length) + ' campanha(s) ativa(s)');
   }
+  if (!mktPendente) VIEWS.marketing.classList.remove('mkt-car');
 }
 
-async function carregarMarketing() {
+// Cada troca de período dispara várias consultas, e elas voltam fora de ordem (a do Facebook por anúncio
+// leva uns 8 s). Regras: (1) resposta de um período que já foi trocado é descartada; (2) enquanto o período
+// novo não chega, os números antigos ficam apagados, para ninguém ler investimento de um mês com leads de outro.
+let mktSeq = 0, mktPendente = false;
+async function carregarMarketing(trocouPeriodo) {
+  const seq = ++mktSeq;
   popularFiltroMkt();
   const qs = mktQuery();
+  if (trocouPeriodo === true) {
+    mktPendente = true;
+    VIEWS.marketing.classList.add('mkt-car');
+    document.getElementById('mkRank').classList.add('carregando');
+  }
+  porAnuncioDoPeriodo(); mapaAnuncios();   // já saem junto com o pedido do Facebook (ficam guardadas por período)
   let fb = null;
   try {
     const r = await fetch('/api/facebook?' + qs + '&t=' + Date.now(), { cache: 'no-store' });
     if (r.status === 401) { location.href = '/login.html'; return; }
     fb = await r.json();
   } catch (e) {}
+  if (seq !== mktSeq) return;               // o período mudou enquanto esta resposta vinha
+  mktPendente = false;
   window.ultimoFb = fb;
 
   if (fb && fb.totais) {
@@ -2597,7 +2616,10 @@ async function carregarMarketing() {
     const motivo = fb && fb.erro === 'sem_token' ? 'Aguardando o token do Facebook no Vercel'
       : (fb && fb.detalhe ? ('Facebook: ' + fb.detalhe) : 'Sem conexão com o Facebook');
     ['mkInvest', 'mkLeads', 'mkCpl', 'mkCtr'].forEach(id => mS(id, '—'));
-    document.getElementById('mkRank').innerHTML = '<div class="mkt-aviso">' + motivo + '.<br>Assim que o token for adicionado, os dados aparecem aqui.</div>';
+    rankSeq++;                                // cancela um ranking antigo que ainda esteja a caminho
+    const rk = document.getElementById('mkRank');
+    rk.classList.remove('carregando');
+    rk.innerHTML = '<div class="mkt-aviso">' + motivo + '.<br>Assim que o token for adicionado, os dados aparecem aqui.</div>';
     mS('mkStatus', motivo);
   }
   atualizarFunilMkt();
@@ -2609,6 +2631,7 @@ const NOMES_NIVEL = { campaign: 'Campanha', adset: 'Conjunto', ad: 'Anúncio' };
 
 document.getElementById('mktNivel').addEventListener('change', e => {
   mktNivel = e.target.value;
+  if (mktNivel !== 'campaign') document.getElementById('mkRank').classList.add('carregando');
   renderRankingMkt(window.ultimoFb);
 });
 
@@ -2631,41 +2654,52 @@ function popularCampanhasMkt(campanhas) {
 
 // ── Resultados do CRM por anúncio (ads_id) → cruzados no ranking ──
 // soma o porAnuncio dos meses do período: { adsId: { leads, reunioes, vendas, ... } }
-let crmAdCache = { key: null, val: null };
-async function porAnuncioDoPeriodo() {
-  const key = mktQuery() + '|' + mktFaixa;           // o filtro de faixa também muda o resultado
-  if (crmAdCache.key === key && crmAdCache.val) return crmAdCache.val;
-  const ano = new Date(Date.now() - 3 * 3600 * 1000).getUTCFullYear();
-  const acc = {};
-  for (const i of mesesDoPeriodoMkt()) {
-    const mesStr = `${ano}-${String(i + 1).padStart(2, '0')}`;
-    try {
-      const r = await fetch('/api/dados?anunciosMes=' + mesStr + (mktFaixa ? '&faixa=' + mktFaixa : '') + '&t=' + Date.now(), { cache: 'no-store' });
-      if (r.status === 401) { location.href = '/login.html'; return acc; }
-      const pa = (await r.json()).porAnuncio || {};
-      Object.keys(pa).forEach((ad) => {
-        const a = acc[ad] || (acc[ad] = { leads: 0, mql: 0, sql: 0, reunioes: 0, vendas: 0, faturamento: 0 });
-        const o = pa[ad];
-        a.leads += o.leads || 0; a.mql += o.mql || 0; a.sql += o.sql || 0; a.reunioes += o.reunioes || 0; a.vendas += o.vendas || 0; a.faturamento += o.faturamento || 0;
-      });
-    } catch (e) {}
-  }
-  crmAdCache = { key, val: acc };
-  return acc;
+let crmAdCache = { key: null, p: null };
+function porAnuncioDoPeriodo() {
+  const faixa = mktFaixa, meses = mesesDoPeriodoMkt();   // lidos agora: o período pode mudar no meio do caminho
+  const key = mktQuery() + '|' + faixa;                  // o filtro de faixa também muda o resultado
+  if (crmAdCache.key === key && crmAdCache.p) return crmAdCache.p;
+  const p = (async () => {
+    const ano = new Date(Date.now() - 3 * 3600 * 1000).getUTCFullYear();
+    const acc = {};
+    for (const i of meses) {
+      const mesStr = `${ano}-${String(i + 1).padStart(2, '0')}`;
+      try {
+        const r = await fetch('/api/dados?anunciosMes=' + mesStr + (faixa ? '&faixa=' + faixa : '') + '&t=' + Date.now(), { cache: 'no-store' });
+        if (r.status === 401) { location.href = '/login.html'; return acc; }
+        const pa = (await r.json()).porAnuncio || {};
+        Object.keys(pa).forEach((ad) => {
+          const a = acc[ad] || (acc[ad] = { leads: 0, mql: 0, sql: 0, reunioes: 0, vendas: 0, faturamento: 0 });
+          const o = pa[ad];
+          a.leads += o.leads || 0; a.mql += o.mql || 0; a.sql += o.sql || 0; a.reunioes += o.reunioes || 0; a.vendas += o.vendas || 0; a.faturamento += o.faturamento || 0;
+        });
+      } catch (e) {}
+    }
+    return acc;
+  })();
+  crmAdCache = { key, p };
+  return p;
 }
-// mapa anúncio → { conjuntoId, campanhaId } (p/ somar os resultados do CRM em conjunto/campanha)
-let mapaAdCache = { key: null, val: null };
-async function mapaAnuncios() {
-  const key = mktQuery();
-  if (mapaAdCache.key === key && mapaAdCache.val) return mapaAdCache.val;
-  const m = {};
-  try {
-    const r = await fetch('/api/facebook?level=ad&' + mktQuery() + '&t=' + Date.now(), { cache: 'no-store' });
-    const j = await r.json();
-    (j.campanhas || []).forEach((c) => { if (c.id) m[c.id] = { conjuntoId: c.conjuntoId, campanhaId: c.campanhaId }; });
-  } catch (e) {}
-  mapaAdCache = { key, val: m };
-  return m;
+// mapa anúncio → { conjuntoId, campanhaId } (p/ somar os resultados do CRM em conjunto/campanha).
+// Pede ao servidor só os ids (campos=ids), que é mais leve; se não vier, cai na consulta completa.
+// dadosAd: resposta do nível "anúncio" já em mãos (evita pedir a mesma coisa duas vezes).
+let mapaAdCache = { key: null, p: null };
+function mapaAnuncios(dadosAd) {
+  const qs = mktQuery();
+  if (mapaAdCache.key === qs && mapaAdCache.p) return mapaAdCache.p;
+  const montar = (j) => { const m = {}; ((j && j.campanhas) || []).forEach((c) => { if (c.id) m[c.id] = { conjuntoId: c.conjuntoId, campanhaId: c.campanhaId }; }); return m; };
+  const buscar = async (extra) => (await fetch('/api/facebook?level=ad' + extra + '&' + qs + '&t=' + Date.now(), { cache: 'no-store' })).json();
+  const p = (async () => {
+    if (dadosAd && Array.isArray(dadosAd.campanhas) && !dadosAd.erro) return montar(dadosAd);
+    try {
+      let j = await buscar('&campos=ids');
+      if (!j || j.erro || !Array.isArray(j.campanhas)) j = await buscar('');
+      return montar(j);
+    } catch (e) { return {}; }
+  })();
+  mapaAdCache = { key: qs, p };
+  p.then((m) => { if (!Object.keys(m).length && mapaAdCache.p === p) mapaAdCache = { key: null, p: null }; });   // vazio não fica guardado
+  return p;
 }
 // agrega os resultados do CRM (por anúncio) no nível pedido → { idNoNivel: {...} }
 function crmNoNivel(nivel, crm, mapa) {
@@ -2680,38 +2714,68 @@ function crmNoNivel(nivel, crm, mapa) {
   return acc;
 }
 
+let rankSeq = 0;
 async function renderRankingMkt(fbCampanha) {
+  const seq = ++rankSeq;
+  const nivel = mktNivel, filtroCamp = mktCampanhaFiltro, qs = mktQuery();
+  const rk = document.getElementById('mkRank');
   const col0 = document.getElementById('mkRankCol0');
-  if (col0) col0.textContent = NOMES_NIVEL[mktNivel] || 'Campanha';
+  if (col0) col0.textContent = NOMES_NIVEL[nivel] || 'Campanha';
   let dados = fbCampanha;
-  if (mktNivel !== 'campaign') {   // busca o nível pedido (KPIs continuam por campanha)
+  if (nivel !== 'campaign') {   // busca o nível pedido (KPIs continuam por campanha)
     try {
-      const r = await fetch('/api/facebook?level=' + mktNivel + '&' + mktQuery() + '&t=' + Date.now(), { cache: 'no-store' });
+      const r = await fetch('/api/facebook?level=' + nivel + '&' + qs + '&t=' + Date.now(), { cache: 'no-store' });
       if (r.status === 401) { location.href = '/login.html'; return; }
       dados = await r.json();
     } catch (e) { dados = null; }
+    if (seq !== rankSeq) return;   // pediram outro período ou outro nível enquanto esta resposta vinha
   }
   let cs = (dados && dados.campanhas) || [];
-  if (mktCampanhaFiltro) cs = cs.filter((c) => c.campanhaId === mktCampanhaFiltro);  // furar dentro da campanha
+  if (filtroCamp) cs = cs.filter((c) => c.campanhaId === filtroCamp);  // furar dentro da campanha
+  // crmNivel = null → os resultados do CRM ainda estão a caminho (mostra reticências)
+  const pintar = (crmNivel) => {
+    const esp = '<span class="mkt-esp">…</span>';
+    let linhas = cs.map((c) => ({ c, o: (crmNivel && crmNivel[c.id]) || null }));
+    // O CRM só grava o anúncio de cada lead desde 22/07/2026. Em período anterior (ou quase todo anterior) ele não
+    // tem o que cruzar: em vez de uma coluna de zeros, mostra os leads do Facebook e deixa claro o que não existe.
+    const totFb = cs.reduce((t, c) => t + (c.leads || 0), 0);
+    const totCrm = linhas.reduce((t, l) => t + ((l.o && l.o.leads) || 0), 0);
+    const semRastreio = !!crmNivel && totFb > 0 && totCrm < totFb * 0.2;
+    // com rastreio, o melhor vem primeiro: quem vendeu, depois quem agendou, depois quem trouxe lead
+    if (crmNivel && !semRastreio) {
+      const k = (l, campo) => (l.o && l.o[campo]) || 0;
+      linhas.sort((a, b) => k(b, 'vendas') - k(a, 'vendas') || k(b, 'sql') - k(a, 'sql') || k(b, 'leads') - k(a, 'leads') || b.c.investido - a.c.investido);
+    }
+    const nota = semRastreio
+      ? '<div class="mkt-nota">Neste período o CRM ainda não gravava o anúncio de cada lead (começou em 22/07). Os leads abaixo são os do Facebook; agendamentos e vendas por anúncio não existem para essas datas.</div>'
+      : '';
+    rk.innerHTML = cs.length
+      ? nota + linhas.slice(0, semRastreio ? 7 : 8).map(({ c, o }, i) => {
+          const cLeads = semRastreio ? (c.leads || 0) : ((o && o.leads) || 0), agend = (o && o.sql) || 0, vend = (o && o.vendas) || 0;
+          const custoV = (c.investido > 0 && vend > 0) ? mBRL0(c.investido / vend) : '—';
+          const semCrm = !o || !(o.leads || o.sql || o.vendas);
+          const crmVal = (v) => (!crmNivel ? esp : (semRastreio && semCrm ? '—' : mN(v)));
+          return `<div class="mkt-rrow"><div class="nome"><span class="pos">${i + 1}</span><span class="nm-txt"><span class="nm" title="${c.nome}">${c.nome || '—'}</span>${c.sub ? `<span class="nm-sub" title="${c.sub}">${c.sub}</span>` : ''}</span></div>`
+            + `<div class="c muted">${mBRL0(c.investido)}</div>`
+            + `<div class="c leads">${crmNivel ? mN(cLeads) : esp}</div>`
+            + `<div class="c">${crmVal(agend)}</div>`
+            + `<div class="c">${crmVal(vend)}</div>`
+            + `<div class="c muted">${crmNivel ? custoV : esp}</div></div>`;
+        }).join('')
+      : '<div class="mkt-aviso">Nenhum item com gasto no período.</div>';
+    rk.classList.remove('carregando');
+  };
   // cruza os resultados do CRM (reuniões/vendas) por anúncio, agregados no nível atual
-  let crmNivel = {};
-  try {
-    const [crm, mapa] = await Promise.all([porAnuncioDoPeriodo(), mapaAnuncios()]);
-    crmNivel = crmNoNivel(mktNivel, crm, mapa);
-  } catch (e) {}
-  document.getElementById('mkRank').innerHTML = cs.length
-    ? cs.slice(0, 8).map((c, i) => {
-        const o = crmNivel[c.id] || {};
-        const cLeads = o.leads || 0, agend = o.sql || 0, vend = o.vendas || 0;
-        const custoV = (c.investido > 0 && vend > 0) ? mBRL0(c.investido / vend) : '—';
-        return `<div class="mkt-rrow"><div class="nome"><span class="pos">${i + 1}</span><span class="nm-txt"><span class="nm" title="${c.nome}">${c.nome || '—'}</span>${c.sub ? `<span class="nm-sub" title="${c.sub}">${c.sub}</span>` : ''}</span></div>`
-          + `<div class="c muted">${mBRL0(c.investido)}</div>`
-          + `<div class="c leads">${mN(cLeads)}</div>`
-          + `<div class="c">${mN(agend)}</div>`
-          + `<div class="c">${mN(vend)}</div>`
-          + `<div class="c muted">${custoV}</div></div>`;
-      }).join('')
-    : '<div class="mkt-aviso">Nenhum item com gasto no período.</div>';
+  const cruzamento = Promise.all([porAnuncioDoPeriodo(), mapaAnuncios(nivel === 'ad' ? dados : null)])
+    .then(([crm, mapa]) => crmNoNivel(nivel, crm, mapa)).catch(() => ({}));
+  // o investimento aparece já; se o cruzamento ainda não chegou, as colunas do CRM entram em seguida
+  const pronto = await Promise.race([cruzamento, new Promise((ok) => setTimeout(() => ok(null), 60))]);
+  if (seq !== rankSeq) return;
+  pintar(pronto);
+  if (pronto) return;
+  const crmNivel = await cruzamento;
+  if (seq !== rankSeq) return;
+  pintar(crmNivel);
 }
 
 /* ─── Caixa de período personalizado (compartilhada Comercial/Marketing) ─── */
@@ -2757,7 +2821,7 @@ document.getElementById('ppAplicar').addEventListener('click', async () => {
     atualizarCustosFB();
   } else {
     mktPeriodo = { since: de, until: ate, label: rot };
-    carregarMarketing();
+    carregarMarketing(true);
   }
 });
 
